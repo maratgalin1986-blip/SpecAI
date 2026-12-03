@@ -191,14 +191,22 @@ export function availabilityBadge(item: AvailabilityFields, now: Date): string |
 }
 
 /**
- * The catalogue order with fresh answers a bit higher: СпецПласт16's fleet
- * stays first (houseFirst, unchanged), then other providers' machines whose
+ * The catalogue order: in the verified local zone СпецПласт16's fleet stays
+ * first, then providers' machines whose
  * prices and free days were confirmed in the last 7 days, then the rest — each
  * group in its own order (a stable sort, applied to one page of results).
  */
-export function freshFirst<T extends AvailabilityFields>(items: readonly T[], now: Date): T[] {
+export function freshFirst<T extends AvailabilityFields>(
+  items: readonly T[],
+  now: Date,
+  localPriority: boolean,
+): T[] {
   const rank = (item: T) =>
-    item.companyId === HOUSE_COMPANY_ID ? 2 : isAvailabilityFresh(item, now) ? 1 : 0;
+    localPriority && item.companyId === HOUSE_COMPANY_ID
+      ? 2
+      : isAvailabilityFresh(item, now)
+        ? 1
+        : 0;
   return items
     .map((item, index) => ({ item, index, rank: rank(item) }))
     .sort((a, b) => b.rank - a.rank || a.index - b.index)

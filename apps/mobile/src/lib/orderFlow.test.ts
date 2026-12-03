@@ -17,27 +17,36 @@ import {
 } from './orderFlow';
 
 describe('houseFirstBids', () => {
+  it('does not repin the house when the server does not confirm the zone', () => {
+    const bids = [
+      { id: 'other', status: 'PENDING', equipment: { company: { id: 'other-co' } } },
+      { id: 'house', status: 'PENDING', equipment: { company: { id: 'specplast16-house' } } },
+    ];
+    expect(houseFirstBids(bids).map((bid) => bid.id)).toEqual(['other', 'house']);
+  });
+
   it('puts the СпецПласт16 bid first and keeps the price order of the rest', () => {
     type Row = { id: string; equipment?: { company: { id: string } } };
     const bid = (id: string, company: string): Row => ({
       id,
       equipment: { company: { id: company } },
     });
-    const sorted = houseFirstBids<Row>([
-      bid('a', 'c1'),
-      bid('b', 'c2'),
-      bid('h', 'specplast16-house'),
-      { id: 'x' },
-    ]);
+    const sorted = houseFirstBids<Row>(
+      [bid('a', 'c1'), bid('b', 'c2'), bid('h', 'specplast16-house'), { id: 'x' }],
+      true,
+    );
     expect(sorted.map((item) => item.id)).toEqual(['h', 'a', 'b', 'x']);
   });
 
   it('puts a declined house bid after the live ones', () => {
     type Row = { id: string; status: string; equipment: { company: { id: string } } };
-    const sorted = houseFirstBids<Row>([
-      { id: 'h', status: 'REJECTED', equipment: { company: { id: 'specplast16-house' } } },
-      { id: 'a', status: 'PENDING', equipment: { company: { id: 'c1' } } },
-    ]);
+    const sorted = houseFirstBids<Row>(
+      [
+        { id: 'h', status: 'REJECTED', equipment: { company: { id: 'specplast16-house' } } },
+        { id: 'a', status: 'PENDING', equipment: { company: { id: 'c1' } } },
+      ],
+      true,
+    );
     expect(sorted.map((item) => item.id)).toEqual(['a', 'h']);
   });
 });

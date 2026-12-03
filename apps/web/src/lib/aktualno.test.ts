@@ -139,7 +139,7 @@ describe('fresh answers sort a bit higher', () => {
       { id: 'house', companyId: HOUSE_COMPANY_ID },
       { id: 'fresh-2', companyId: 'c1', availabilityUpdatedAt: hoursAgo(1) },
     ];
-    expect(freshFirst(items, now).map((item) => item.id)).toEqual([
+    expect(freshFirst(items, now, true).map((item) => item.id)).toEqual([
       'house',
       'fresh-1',
       'fresh-2',

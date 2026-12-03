@@ -158,6 +158,21 @@ describe('findAddress', () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
+  it('accepts a pinned work site without a guessed city or an external request', async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    await expect(
+      findAddress('Точка на карте: 55.74360, 52.39590', { strict: true }),
+    ).resolves.toMatchObject({
+      status: 'found',
+      place: { lat: 55.7436, lon: 52.3959, city: 'Набережные Челны' },
+    });
+    await expect(
+      findAddress('Точка на карте: 48.85660, 2.35220', { strict: true }),
+    ).resolves.toEqual({ status: 'not_found' });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('searches the whole of Russia without a bias and adds no default town', async () => {
     const calls: URLSearchParams[] = [];
     vi.stubGlobal('fetch', async (url: string) => {

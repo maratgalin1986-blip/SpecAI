@@ -22,10 +22,10 @@ import {
   rub,
   SHIFT_HOURS,
 } from '@/lib/prices';
-import { HOUSE_FIRST_ORDER, PUBLIC_FLEET, isHouseEquipment } from '@/lib/fleet';
+import { PUBLIC_FLEET, isHouseEquipment } from '@/lib/fleet';
 import { customerRates } from '@/lib/equipmentCatalog';
 import { MachineAmbience } from '@/components/MachineAmbience';
-import { TelegramButton } from '@/components/TelegramButton';
+import { catalogRequestHref } from '@/lib/catalogRequest';
 import { CITIES, cityPath, HOUSE_CITIES } from '@/lib/cities';
 import { landingClips } from '@/lib/landingClips';
 import { landingLoop } from '@/lib/loops';
@@ -44,8 +44,9 @@ async function loadEquipment(categorySlug: string) {
     return await prisma.equipment.findMany({
       where: { ...PUBLIC_FLEET, category: { slug: categorySlug }, status: { not: 'RETIRED' } },
       include: { location: true },
-      // СпецПласт16's machines first, then other providers'.
-      orderBy: [HOUSE_FIRST_ORDER, { hourlyRate: 'asc' }],
+      // National overview: local priority belongs to the city page.
+      orderBy: [{ hourlyRate: 'asc' }, { id: 'asc' }],
+      take: 200,
     });
   } catch (error) {
     console.error('Failed to load equipment for landing', error);
@@ -160,20 +161,17 @@ export default async function LandingPage(props: { params: Promise<{ slug: strin
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <a
-                href={SITE.phoneHref}
-                className="sweep rounded-md bg-amber-500 px-5 py-3 font-semibold hover:bg-amber-400 text-slate-950"
+                href={catalogRequestHref(landing.slug)}
+                className="sweep inline-flex min-h-11 items-center rounded-md bg-amber-500 px-5 py-3 font-semibold text-slate-950 hover:bg-amber-400"
               >
-                {SITE.phone}
+                Получить предложения
               </a>
               <a
-                href={SITE.whatsappHref}
-                target="_blank"
-                rel="noopener"
-                className="rounded-md bg-emerald-700 px-5 py-3 font-semibold hover:bg-emerald-600"
+                href={SITE.phoneHref}
+                className="inline-flex min-h-11 items-center rounded-md border border-white/40 px-5 py-3 font-semibold hover:bg-white/10"
               >
-                Написать в WhatsApp
+                Позвонить диспетчеру
               </a>
-              <TelegramButton page={`/arenda/${landing.slug}`} dark />
             </div>
             <p className="mt-3 flex flex-wrap gap-x-2 text-sm text-slate-300">
               <span>Парк {SITE.name}:</span>

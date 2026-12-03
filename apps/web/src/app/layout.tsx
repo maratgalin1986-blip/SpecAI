@@ -103,7 +103,7 @@ const ORGANIZATION_JSON_LD = {
     opens: '08:00',
     closes: '20:00',
   },
-  sameAs: [SITE.whatsappHref, ...(SITE.telegramBot ? [`https://t.me/${SITE.telegramBot}`] : [])],
+  ...(SITE.telegramBot ? { sameAs: [`https://t.me/${SITE.telegramBot}`] } : {}),
 };
 
 export const viewport: Viewport = {

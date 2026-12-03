@@ -4,6 +4,7 @@ import { EQUIPMENT_SORT_OPTIONS } from '@specai/shared';
 import { CallbackForm } from '@/components/CallbackForm';
 import { EquipmentCard } from '@/components/EquipmentCard';
 import { freshFirst } from '@/lib/aktualno';
+import { catalogHousePriority } from '@/lib/catalogHousePriorityData';
 import { Icon } from '@/components/Icon';
 import { Pagination } from '@/components/Pagination';
 import {
@@ -13,7 +14,7 @@ import {
   type TaskGroupId,
 } from '@/lib/equipmentCatalog';
 import {
-  EQUIPMENT_ORDER_BY,
+  equipmentOrderBy,
   EQUIPMENT_SORT_LABELS,
   parseEnumParam,
   parsePage,
@@ -190,6 +191,7 @@ export default async function EquipmentCatalogPage(props: {
   const totalPages = totalPagesFor(total, PAGE_SIZE);
   const page = Math.min(requestedPage, totalPages);
 
+  const localPriority = await catalogHousePriority(searchParams.city);
   const loaded = await orEmpty(
     'equipment',
     prisma.equipment.findMany({
@@ -199,14 +201,14 @@ export default async function EquipmentCatalogPage(props: {
         location: true,
         company: { select: { name: true, createdAt: true, verified: true, provisional: true } },
       },
-      orderBy: EQUIPMENT_ORDER_BY[sort],
+      orderBy: equipmentOrderBy(sort, localPriority),
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
     }),
   );
   // «Актуализация»: in the default order, machines whose provider confirmed
-  // prices and free days this week come a bit higher (house fleet still first).
-  const ordered = sort === 'newest' ? freshFirst(loaded, new Date()) : loaded;
+  // prices and free days this week come a bit higher.
+  const ordered = sort === 'newest' ? freshFirst(loaded, new Date(), localPriority) : loaded;
   // «Как на Авито»: stars, «на площадке с …» and «Проверен» on every card —
   // one grouped query over the companies of this page (at most PAGE_SIZE).
   const companyIds = [...new Set(ordered.map((item) => item.companyId))];

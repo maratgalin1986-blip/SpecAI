@@ -548,7 +548,7 @@ export default function OrderDetailScreen() {
                 ) : null}
               </Card>
             ) : (
-              houseFirstBids(order.bids).map((bid) => (
+              houseFirstBids(order.bids, order.housePriority).map((bid) => (
                 <OfferCard
                   key={bid.id}
                   bid={bid}

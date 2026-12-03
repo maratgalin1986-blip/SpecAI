@@ -89,6 +89,21 @@ export async function findAddress(
   query: string,
   options: GeocodeOptions = {},
 ): Promise<GeocodeResult> {
+  // An explicit pin is the work site itself, not a street to guess around
+  // the customer's location. Resolve it before the strict address fallback.
+  const point = parseCoordinates(query);
+  if (point) {
+    if (!inServiceArea(point.lat, point.lon)) return { status: 'not_found' };
+    const nearbyCity = nearestCity(point.lat, point.lon, 30);
+    return {
+      status: 'found',
+      place: {
+        ...point,
+        label: 'Точка на карте',
+        ...(nearbyCity ? { city: nearbyCity.name } : {}),
+      },
+    };
+  }
   let near = options.near ?? null;
   // A town given by the caller is a bias too: its centre.
   const given = options.city ? cityByName(options.city) : null;
