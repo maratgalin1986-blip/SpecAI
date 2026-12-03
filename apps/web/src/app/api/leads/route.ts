@@ -56,17 +56,10 @@ export async function POST(request: NextRequest) {
     // The log holds no personal data (audit 2026-11-08, №6: Vercel's logs are
     // a third-party store) — only what was lost, so the owner knows to look at
     // the Telegram message.
-    onSaveError: (error, data) =>
-      console.error('[leads] failed to save lead', error, {
-        source: data.source ?? null,
-        messageLength: data.message?.length ?? 0,
-      }),
+    onSaveError: () => console.error('[leads] failed to save lead'),
   });
   if (outcome === 'limited') {
-    return NextResponse.json(
-      { error: phoneLimitMessage(SITE.phone), alreadyReceived: true },
-      { status: 429 },
-    );
+    return NextResponse.json({ error: phoneLimitMessage(SITE.phone) }, { status: 429 });
   }
   if (outcome === 'saved') return NextResponse.json({ ok: true }, { status: 201 });
   if (outcome === 'notified-only') return NextResponse.json({ ok: true }, { status: 202 });

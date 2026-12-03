@@ -84,7 +84,7 @@ describe('POST /api/ai/agents — a phone in the chat', () => {
     );
     const data = await (await POST(request({ messages: phoneMessage, consent: true }))).json();
     expect(data.lead).toBeUndefined();
-    expect(data.reply).toContain('перезвоним');
+    expect(data.reply).toContain('Превышен лимит заявок');
     expect(data.reply).toContain('+7 (927) 242-80-88');
     expect(create).not.toHaveBeenCalled();
   });

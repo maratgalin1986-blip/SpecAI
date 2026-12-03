@@ -11,6 +11,7 @@ import { useEmailFeatures } from '@/components/EmailFeaturesProvider';
 import { Hint } from '@/components/Hint';
 import { QuickProviderForm, type QuickProviderInitial } from '@/components/QuickProviderForm';
 import { noteInstallMoment } from '@/lib/installHint';
+import { catalogRequestHref } from '@/lib/catalogRequest';
 import { NEWS_CONSENT_LABEL } from '@/lib/newsConsent';
 import { normalizeReferralCode } from '@/lib/referral';
 import { useHydrated } from '@/lib/useHydrated';
@@ -112,10 +113,13 @@ export default function RegisterPage() {
     // going online with a machine needs the app (background location).
     if (accountType === 'CUSTOMER') noteInstallMoment();
     // Sign straight in and go to the right cabinet.
+    const query = new URLSearchParams(window.location.search);
+    const customerTarget =
+      query.get('from') === 'request' ? catalogRequestHref(query.get('equipment')) : '/dashboard';
     await signIn('credentials', {
       email,
       password,
-      callbackUrl: accountType === 'PROVIDER' ? '/provider' : '/dashboard',
+      callbackUrl: accountType === 'PROVIDER' ? '/provider' : customerTarget,
     });
   }
 

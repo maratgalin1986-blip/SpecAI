@@ -97,16 +97,12 @@ export async function submitLead(payload: LeadPayload): Promise<void> {
     response = await post(payload).catch(() => null);
   }
   if (!response) throw new Error('Нет связи с сервером');
+  const body = await response.json().catch(() => null);
   if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    // The same number already sent leads a few minutes ago: they are with the
-    // dispatcher, so this is a success for the visitor, not an error.
-    if (body?.alreadyReceived) {
-      saveDraft(null);
-      markLeadSent(storage());
-      return;
-    }
     throw new Error(typeof body?.error === 'string' ? body.error : 'Не удалось отправить');
+  }
+  if ((response.status !== 201 && response.status !== 202) || body?.ok !== true) {
+    throw new Error('Сайт не подтвердил приём заявки');
   }
   saveDraft(null);
   // Сторож (components/Storozh.tsx) never asks a customer who already wrote.

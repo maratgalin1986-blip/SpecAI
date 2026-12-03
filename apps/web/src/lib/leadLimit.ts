@@ -36,7 +36,7 @@ export type PhoneLimitResult = { ok: true } | { ok: false; reason: 'burst' | 'da
 
 /** One friendly text for both limits, with the number to call. */
 export function phoneLimitMessage(sitePhone: string): string {
-  return `Мы уже получили заявки с этого номера и скоро перезвоним. Если срочно — позвоните нам: ${sitePhone}.`;
+  return `Превышен лимит заявок с этого номера. Чтобы оформить ещё одну, позвоните нам: ${sitePhone}.`;
 }
 
 function memoryCheck(normalized: string): PhoneLimitResult {

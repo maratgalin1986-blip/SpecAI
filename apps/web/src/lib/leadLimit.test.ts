@@ -66,6 +66,6 @@ describe('phoneLimitMessage', () => {
   it('is friendly and gives the number to call', () => {
     const text = phoneLimitMessage('+7 (927) 242-80-88');
     expect(text).toContain('+7 (927) 242-80-88');
-    expect(text).toContain('перезвоним');
+    expect(text).toContain('лимит заявок');
   });
 });

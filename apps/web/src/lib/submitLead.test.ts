@@ -9,11 +9,13 @@ vi.mock('@/lib/marketing', () => ({
 }));
 
 const { submitLead, messageWithYclid } = await import('./submitLead');
+const { reachGoal } = await import('./marketing');
 const payload = { phone: '+79270000000', source: 'home', consent: true };
 
 describe('submitLead', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.clearAllMocks();
     vi.useRealTimers();
   });
 
@@ -22,7 +24,7 @@ describe('submitLead', () => {
     const fetch = vi
       .fn()
       .mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValueOnce(new Response('{}', { status: 201 }));
+      .mockResolvedValueOnce(Response.json({ ok: true }, { status: 201 }));
     vi.stubGlobal('fetch', fetch);
     const done = submitLead(payload);
     await vi.advanceTimersByTimeAsync(2000);
@@ -53,18 +55,37 @@ describe('submitLead', () => {
   });
 });
 
-describe('leads already received', () => {
-  it('treats a repeat from the same number as done, not an error', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ error: 'уже получили', alreadyReceived: true }), {
-          status: 429,
-        }),
-      ),
-    );
-    await expect(submitLead(payload)).resolves.toBeUndefined();
+describe('lead acknowledgement', () => {
+  afterEach(() => {
     vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  });
+
+  it.each([
+    [200, '<html>Hosting</html>'],
+    [201, '{}'],
+    [202, '{"ok":false}'],
+    [429, '{"error":"лимит","alreadyReceived":true}'],
+  ] as const)('retains the draft without counting a conversion for %i %s', async (status, body) => {
+    const storage = { setItem: vi.fn(), removeItem: vi.fn() };
+    vi.stubGlobal('localStorage', storage);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body, { status })));
+    await expect(submitLead(payload)).rejects.toThrow();
+    expect(storage.setItem).toHaveBeenCalledWith(
+      'lead-draft',
+      expect.stringContaining(payload.phone),
+    );
+    expect(storage.removeItem).not.toHaveBeenCalledWith('lead-draft');
+    expect(reachGoal).not.toHaveBeenCalledWith('lead');
+  });
+
+  it.each([201, 202])('clears the draft after an explicit acknowledgement (%i)', async (status) => {
+    const storage = { setItem: vi.fn(), removeItem: vi.fn() };
+    vi.stubGlobal('localStorage', storage);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ ok: true }, { status })));
+    await expect(submitLead(payload)).resolves.toBeUndefined();
+    expect(storage.removeItem).toHaveBeenCalledWith('lead-draft');
+    expect(reachGoal).toHaveBeenCalledWith('lead');
   });
 });
 

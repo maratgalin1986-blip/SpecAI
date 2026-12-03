@@ -41,7 +41,7 @@ export type LeadOutcome = 'saved' | 'notified-only' | 'lost' | 'limited';
 
 /** The database-down notice: the phone only, the rest stays off the messenger. */
 export function unsavedLeadMessage(phone: string): string {
-  return `⚠️ Новая заявка, база недоступна: телефон ${phone}. Перезвоните; имя и текст — в журнале сервера (Vercel → Logs), в /admin заявки не будет.`;
+  return `⚠️ Новая заявка, база недоступна: телефон ${phone}. Перезвоните клиенту и уточните заказ.`;
 }
 
 export function leadMessage(

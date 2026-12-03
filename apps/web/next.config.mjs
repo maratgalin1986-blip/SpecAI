@@ -17,6 +17,22 @@ const withSerwist = withSerwistInit({
   disable: process.env.NODE_ENV === 'development',
 });
 
+// Links and search results from the public contact catalog keep working
+// when this application starts serving the main domain.
+const storefrontSlugs = [
+  'ekskavator-pogruzchik',
+  'avtokran',
+  'frontalnyj-pogruzchik',
+  'traktor',
+  'gusenichnyj-ekskavator',
+  'kolyosnyj-ekskavator-gidromolot',
+  'manipulyator-kmu',
+  'avtovyshka-agp',
+  'vibrokatok',
+  'samosval',
+  'buldozer',
+];
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
@@ -69,6 +85,13 @@ const nextConfig = {
     // film tour, the estimates and the design studio are off the site; old
     // links land on the home page.
     return [
+      ...storefrontSlugs.flatMap((slug) =>
+        [`/${slug}`, `/${slug}.html`].map((source) => ({
+          source,
+          destination: `/arenda/${slug}`,
+          permanent: true,
+        })),
+      ),
       { source: '/support', destination: '/', permanent: true },
       { source: '/stroyka', destination: '/', permanent: true },
       { source: '/stroyka/:path*', destination: '/', permanent: true },

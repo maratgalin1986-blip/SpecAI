@@ -1,4 +1,5 @@
 {
+  "git": { "deploymentEnabled": { "dot-aggregator-recovery": false } },
   "crons": [
     {
       "path": "/api/cron/weekly",

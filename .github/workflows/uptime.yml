@@ -22,7 +22,13 @@ jobs:
       # иистройка24.рф (punycode) since 2026-10-24; the old address sends pages here.
       SITE: https://xn--24-6kc5aagh4arjl.xn--p1ai
     steps:
+      - name: Check database availability
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --retry 2 --max-time 30 "$SITE/api/health" |
+            jq -es 'length == 1 and (.[0] | .ok == true and .database == "ok")' >/dev/null
       - name: Pages and API answer 200
+        if: ${{ !cancelled() }}
         run: |
           failed=0
           for path in / /equipment /orders /contacts /arenda/avtokran /api/equipment /api/categories; do
