@@ -15,23 +15,10 @@ jobs:
   marketplace:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_USER: specai_e2e
-          POSTGRES_PASSWORD: local_ci_only
-          POSTGRES_DB: specai_e2e
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd 'pg_isready -U specai_e2e -d specai_e2e'
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
       # No repository secrets or deployment environment are used.
-      DATABASE_URL: postgresql://specai_e2e:local_ci_only@127.0.0.1:5432/specai_e2e
-      DIRECT_URL: postgresql://specai_e2e:local_ci_only@127.0.0.1:5432/specai_e2e
+      DATABASE_URL: postgresql://specai_e2e:local_ci_only@127.0.0.1:55432/specai_e2e
+      DIRECT_URL: postgresql://specai_e2e:local_ci_only@127.0.0.1:55432/specai_e2e
       NEXTAUTH_URL: http://127.0.0.1:3461
       NEXTAUTH_SECRET: test-only-not-used-outside-this-run
       SPECAI_DISPOSABLE_DB: '1'
@@ -47,6 +34,18 @@ jobs:
         with:
           node-version: 20
           cache: pnpm
+      - name: Start disposable loopback PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          pg_bin="$(pg_config --bindir)"
+          data="$RUNNER_TEMP/marketplace-postgres"
+          pass="$(mktemp)"
+          printf '%s\n' local_ci_only >"$pass"
+          "$pg_bin/initdb" -D "$data" -U specai_e2e --auth-host=scram-sha-256 --auth-local=trust --pwfile="$pass"
+          rm -f "$pass"
+          "$pg_bin/pg_ctl" -D "$data" -l "$RUNNER_TEMP/marketplace-postgres.log" -o "-h 127.0.0.1 -p 55432 -k $RUNNER_TEMP" -w start
+          PGPASSWORD=local_ci_only "$pg_bin/createdb" -h 127.0.0.1 -p 55432 -U specai_e2e specai_e2e
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:generate
       - run: pnpm db:push
