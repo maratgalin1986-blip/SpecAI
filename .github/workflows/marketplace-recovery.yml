@@ -1,0 +1,71 @@
+name: Marketplace recovery verification
+
+on:
+  push:
+    branches: [dot-aggregator-recovery]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: marketplace-recovery
+  cancel-in-progress: true
+
+jobs:
+  marketplace:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: specai_e2e
+          POSTGRES_PASSWORD: local_ci_only
+          POSTGRES_DB: specai_e2e
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd 'pg_isready -U specai_e2e -d specai_e2e'
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # No repository secrets or deployment environment are used.
+      DATABASE_URL: postgresql://specai_e2e:local_ci_only@127.0.0.1:5432/specai_e2e
+      DIRECT_URL: postgresql://specai_e2e:local_ci_only@127.0.0.1:5432/specai_e2e
+      NEXTAUTH_URL: http://127.0.0.1:3461
+      NEXTAUTH_SECRET: test-only-not-used-outside-this-run
+      SPECAI_DISPOSABLE_DB: '1'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:generate
+      - run: pnpm db:push
+      - run: pnpm --filter @specai/database ensure-categories
+      - run: pnpm --filter @specai/web exec next build
+      - name: Verify the full reservation on the isolated database
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/specai-marketplace.log"
+          pnpm --filter @specai/web exec next start --hostname 127.0.0.1 --port 3461 >"$log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for _ in {1..60}; do
+            if curl -fsS --max-time 2 http://127.0.0.1:3461/api/categories >/dev/null 2>&1; then
+              python3 apps/web/e2e/marketplace-local.py
+              exit 0
+            fi
+            sleep 2
+          done
+          tail -n 40 "$log"
+          exit 1
