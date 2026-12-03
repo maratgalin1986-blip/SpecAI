@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
-import { Manrope } from 'next/font/google';
 import { InstallButton } from '@/components/InstallButton';
 import { TelegramMiniApp } from '@/components/TelegramMiniApp';
 import { Providers } from '@/components/Providers';
@@ -25,11 +24,6 @@ import './show.css';
 import { SHOW_INLINE } from '@/lib/showInline';
 import './install.css';
 import { fromPrice, MIN_RATE } from '@/lib/prices';
-
-// Manrope (Cyrillic) for text and headings. Small labels and figures use the
-// device's own monospace (--font-mono in globals.css): a web mono cost every
-// page about 50–70 KB for a few short uppercase labels.
-const sans = Manrope({ subsets: ['latin', 'cyrillic'], variable: '--font-sans', display: 'swap' });
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
@@ -120,7 +114,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="ru" className={sans.variable} suppressHydrationWarning>
+    <html lang="ru" suppressHydrationWarning>
       <body className="flex min-h-screen flex-col bg-[#f7f7f5] font-sans text-slate-900 antialiased grain">
         <a
           href="#content"

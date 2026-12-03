@@ -5,6 +5,8 @@ from urllib.parse import urlencode
 from urllib.request import HTTPCookieProcessor, ProxyHandler, Request, build_opener
 from urllib.error import HTTPError
 import json
+import re
+from html import unescape
 import os
 import secrets
 
@@ -92,25 +94,36 @@ for worker in (provider_a, provider_b):
     assert oid in {x["id"] for x in feed}, "Order not in provider feed"
 print("PASS: both providers see the order", flush=True)
 
-def bid(client, machine, price):
+def bid(client, machine, shift, delivery):
     return client.request(f"/api/orders/{oid}/bids", dict(
-        equipmentId=machine, price=price, shiftPrice=price, shifts=1,
+        equipmentId=machine, price=shift + delivery, shiftPrice=shift,
+        deliveryPrice=delivery, shifts=1,
     ), want=201)["bid"]["id"]
 
-ba, bb = bid(provider_a, ma, 24500), bid(provider_b, mb, 23000)
+ba, bb = bid(provider_a, ma, 24500, 1000), bid(provider_b, mb, 23000, 8000)
 def offers(client):
     data = client.request(f"/api/orders/{oid}")
     return data["order"]["bids"] if "order" in data else data["bids"]
-assert {x["id"] for x in offers(customer)} == {ba, bb}
+customer_bids = offers(customer)
+assert [x["id"] for x in customer_bids] == [ba, bb], "Expected cheapest complete price first"
+assert {
+    x["id"]: tuple(int(x[key]) for key in ("deliveryPrice", "shiftPrice", "shifts", "price"))
+    for x in customer_bids
+} == {ba: (1000, 24500, 1, 25500), bb: (8000, 23000, 1, 31000)}
 assert {x["id"] for x in offers(provider_a)} == {ba}
 assert {x["id"] for x in offers(provider_b)} == {bb}
 html, _ = customer.request(f"/orders/{oid}", html=True)
-assert "Тестовый автокран А" in html and "Тестовый автокран Б" in html
-print("PASS: customer sees two prices; providers see only their own bids", flush=True)
-booking = customer.request(f"/api/bids/{bb}/accept", {}, want=201)["booking"]
-assert booking["equipmentId"] == mb and booking["orderId"] == oid
-customer.request(f"/api/bids/{ba}/accept", {}, want=409)
+body = re.sub(r"<script\b[^>]*>.*?</script>", "", html, flags=re.S | re.I)
+for label in ("Тестовый автокран А", "Тестовый автокран Б", "Подача", "Смены", "Итого"):
+    assert label in body, f"Offer missing {label}"
+plain = " ".join(unescape(re.sub(r"<[^>]+>", "", body)).split())
+assert "25 500" in plain and "31 000" in plain
+assert re.search(rf"Тестовый парк a {RUN}\s*</a>\s*<span[^>]*>\s*Лучшая цена", body)
+print("PASS: offers compare shift, delivery and total; other bids remain private", flush=True)
+booking = customer.request(f"/api/bids/{ba}/accept", {}, want=201)["booking"]
+assert booking["equipmentId"] == ma and booking["orderId"] == oid
+customer.request(f"/api/bids/{bb}/accept", {}, want=409)
 bids = {x["id"]: x["status"] for x in offers(customer)}
-assert bids == {ba: "REJECTED", bb: "ACCEPTED"}
-provider_b.request(f"/api/bookings/{booking['id']}", {"status": "CONFIRMED"}, method="PATCH")
+assert bids == {ba: "ACCEPTED", bb: "REJECTED"}
+provider_a.request(f"/api/bookings/{booking['id']}", {"status": "CONFIRMED"}, method="PATCH")
 print("PASS: customer selects one offer and winning provider confirms the booking", flush=True)
