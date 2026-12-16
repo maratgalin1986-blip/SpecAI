@@ -1,11 +1,6 @@
 name: Проверка сайта
 
-# Every hour: opens the key pages and API of the live site. Pages that use the
-# database are included on purpose — a broken database connection (the Prisma
-# engine missing on Vercel, 2026-09-29) once went unnoticed because only the
-# static home page was checked. A failed run is e-mailed by GitHub.
-# Run it by hand from the Actions tab after a deploy, too.
-
+# The public phone catalogue and the API have separate hosts and fail independently.
 on:
   schedule:
     - cron: '17 * * * *'
@@ -16,29 +11,56 @@ permissions:
 
 jobs:
   check:
+    name: Каталог и связь с диспетчером
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    env:
+      SITE: https://xn--24-6kc5aagh4arjl.xn--p1ai
+    steps:
+      - name: Check public pages and phone links
+        shell: bash
+        run: |
+          failed=0
+          pages=(
+            / /request /avtokran /avtovyshka-agp /buldozer
+            /ekskavator-pogruzchik /frontalnyj-pogruzchik /gusenichnyj-ekskavator
+            /kolyosnyj-ekskavator-gidromolot /manipulyator-kmu /samosval /traktor /vibrokatok
+          )
+          for path in "${pages[@]}"; do
+            if ! page=$(curl -fsS --retry 1 --retry-delay 2 --max-time 12 "$SITE$path"); then
+              echo "::error::$SITE$path unavailable"
+              failed=1
+            elif [[ "$page" != *'href="tel:+'* ]]; then
+              echo "::error::$SITE$path missing dispatcher phone link"
+              failed=1
+            else
+              echo "OK $path"
+            fi
+          done
+          exit "$failed"
+
+  backend:
+    name: Сервер Vercel и база данных
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      # иистройка24.рф (punycode) since 2026-10-24; the old address sends pages here.
-      SITE: https://xn--24-6kc5aagh4arjl.xn--p1ai
+      API: https://spec-ai-web.vercel.app
     steps:
-      - name: Pages and API answer 200
+      - name: Check both database-backed endpoints and the legacy redirect
+        shell: bash
         run: |
           failed=0
-          for path in / /equipment /orders /contacts /arenda/avtokran /api/equipment /api/categories; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' --retry 2 --retry-delay 5 --max-time 30 "$SITE$path")
+          for path in /api/categories /api/equipment /orders; do
+            expected=200
+            if [[ "$path" == /orders ]]; then expected=308; fi
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --retry 2 --retry-delay 5 --max-time 20 "$API$path") || code=000
             echo "$code $path"
-            if [ "$code" != "200" ]; then
-              echo "::error::$SITE$path answered $code"
+            if [[ "$code" == 402 ]]; then
+              echo "::error::Vercel HTTP 402 at $path. Check deployment status before retrying scheduled tasks."
+              failed=1
+            elif [[ "$code" != "$expected" ]]; then
+              echo "::error::$API$path answered $code, expected $expected"
               failed=1
             fi
           done
-          # The old address: the app's API lives there, its pages send visitors to the domain.
-          old=https://spec-ai-web.vercel.app
-          code=$(curl -s -o /dev/null -w '%{http_code}' --retry 2 --retry-delay 5 --max-time 30 "$old/api/categories")
-          echo "$code $old/api/categories"
-          if [ "$code" != "200" ]; then echo "::error::$old/api/categories answered $code"; failed=1; fi
-          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$old/orders")
-          echo "$code $old/orders"
-          if [ "$code" != "308" ]; then echo "::error::$old/orders answered $code, expected 308 to the domain"; failed=1; fi
-          exit $failed
+          exit "$failed"
