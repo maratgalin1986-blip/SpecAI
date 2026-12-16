@@ -2,6 +2,9 @@ name: Проверка сайта
 
 # The public phone catalogue and the API have separate hosts and fail independently.
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/uptime.yml']
   schedule:
     - cron: '17 * * * *'
   workflow_dispatch:
@@ -27,8 +30,11 @@ jobs:
             /kolyosnyj-ekskavator-gidromolot /manipulyator-kmu /samosval /traktor /vibrokatok
           )
           for path in "${pages[@]}"; do
-            if ! page=$(curl -fsS --retry 1 --retry-delay 2 --max-time 12 "$SITE$path"); then
-              echo "::error::$SITE$path unavailable"
+            if ! page=$(curl -sS --retry 1 --retry-delay 2 --max-time 12 -w '%{http_code}' "$SITE$path"); then
+              echo "::error::$SITE$path network failure"
+              failed=1
+            elif [[ "${page: -3}" != 200 ]]; then
+              echo "::error::$SITE$path HTTP ${page: -3}"
               failed=1
             elif [[ "$page" != *'href="tel:+'* ]]; then
               echo "::error::$SITE$path missing dispatcher phone link"
