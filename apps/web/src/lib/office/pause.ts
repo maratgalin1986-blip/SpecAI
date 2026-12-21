@@ -5,10 +5,15 @@
 export const OUTREACH_PAUSED_FROM = new Date('2026-11-15T00:00:00Z');
 export const OUTREACH_PAUSED_UNTIL = new Date('2026-11-17T08:15:00Z');
 
+// 2026-12-21: владелец остановил обе исходящие рассылки до отдельного возобновления.
+// Не останавливает поиск, Telegram-сводки и обработку входящей почты.
+export const OUTREACH_SUSPENDED_FROM = new Date('2026-12-21T10:03:23Z');
+
 /** Идёт ли сейчас пауза рассылки владельца. */
 export function outreachPausedByOwner(now: Date): boolean {
   return (
-    now.getTime() >= OUTREACH_PAUSED_FROM.getTime() &&
-    now.getTime() < OUTREACH_PAUSED_UNTIL.getTime()
+    now.getTime() >= OUTREACH_SUSPENDED_FROM.getTime() ||
+    (now.getTime() >= OUTREACH_PAUSED_FROM.getTime() &&
+      now.getTime() < OUTREACH_PAUSED_UNTIL.getTime())
   );
 }
