@@ -215,4 +215,42 @@ describe('WeChat webhook', () => {
     expect(await second.text()).toContain('bookzh');
     expect(acceptChannelOffer).toHaveBeenCalledTimes(2);
   });
+
+  it('replies to /accept in English, 确认 in Chinese, and принять in Russian', async () => {
+    vi.stubEnv('WECHAT_TOKEN', 'tok');
+    loadChannelOrder.mockResolvedValue({
+      id: 'orderzh1',
+      status: 'OPEN',
+      customerId: 'cust',
+      externalId: 'wechat:openid-zh:msg-dup',
+    });
+    callerOwnsOrder.mockResolvedValue(true);
+    acceptChannelOffer.mockResolvedValue({ ok: true, status: 'booked', bookingId: 'book-i18n' });
+    const { POST } = await loadRoute();
+    const timestamp = '171000';
+    const nonce = 'n4';
+    const signature = sign('tok', timestamp, nonce);
+    const url = `http://localhost/api/integrations/wechat?signature=${signature}&timestamp=${timestamp}&nonce=${nonce}`;
+    const postAccept = (content: string, openId: string) =>
+      POST(
+        new NextRequest(url, {
+          method: 'POST',
+          body: xmlMessage({
+            ToUserName: 'gh_test',
+            FromUserName: openId,
+            CreateTime: timestamp,
+            MsgType: 'text',
+            Content: content,
+            MsgId: `msg-${openId}`,
+          }),
+        }),
+      );
+
+    const en = await postAccept('/accept orderzh1 bidAAAA', 'openid-en');
+    expect(await en.text()).toContain('Offer accepted. Booking book-i18n');
+    const zh = await postAccept('确认 orderzh1 bidAAAA', 'openid-zh');
+    expect(await zh.text()).toContain('已接受报价，预订 book-i18n');
+    const ru = await postAccept('принять orderzh1 bidAAAA', 'openid-ru');
+    expect(await ru.text()).toContain('Предложение принято. Бронь book-i18n');
+  });
 });

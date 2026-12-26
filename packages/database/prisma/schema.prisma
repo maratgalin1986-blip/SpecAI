@@ -430,10 +430,10 @@ model Order {
   // For those, `customer` is a technical importer user and the real contact
   // is kept in contactName/contactPhone (shown only to providers and admins).
   source       OrderSource @default(SITE)
-  // "telegram:<chat>:<message>". Not @unique on purpose: adding a unique
-  // constraint makes the build-time `db push` stop for confirmation. Dedupe
-  // is done in code (lib/ingest.ts).
-  externalId   String?
+  // "telegram:<chat>:<message>". Unique so two concurrent webhook deliveries
+  // of the same message cannot create two orders. PostgreSQL allows many
+  // NULLs (site orders have no externalId).
+  externalId   String? @unique
   fingerprint  String? // normalized text — spots reposts across chats
   sourceChat   String?
   sourceUrl    String?
@@ -467,7 +467,6 @@ model Order {
   @@index([categoryId])
   @@index([status])
   @@index([fingerprint])
-  @@index([externalId])
   @@index([moderatedAt])
   @@index([othersNotifiedAt, othersNotifyAt])
 }

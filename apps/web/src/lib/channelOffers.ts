@@ -174,6 +174,23 @@ export function formatChannelOffers(
   });
 }
 
+async function existingAcceptResult(
+  orderId: string,
+  bidId: string,
+): Promise<AcceptOfferResult | null> {
+  const existing = await prisma.booking.findUnique({ where: { orderId } });
+  if (!existing) return null;
+  const accepted = await prisma.bid.findFirst({
+    where: { orderId, status: 'ACCEPTED' },
+    select: { id: true },
+  });
+  // Booking has no bidId column: the winning offer is the ACCEPTED bid.
+  if (accepted?.id === bidId) {
+    return { ok: true, status: 'already_booked', bookingId: existing.id };
+  }
+  return { ok: false, http: 409, error: 'conflict' };
+}
+
 export async function acceptChannelOffer(
   orderId: string,
   bidId: string,
@@ -189,20 +206,13 @@ export async function acceptChannelOffer(
     return { ok: false, http: 404, error: 'offer_not_found' };
   }
 
-  const existing = await prisma.booking.findUnique({ where: { orderId } });
-  if (existing) {
-    const accepted = await prisma.bid.findFirst({
-      where: { orderId, status: 'ACCEPTED' },
-      select: { id: true },
-    });
-    if (accepted?.id === bidId) {
-      return { ok: true, status: 'already_booked', bookingId: existing.id };
-    }
-    return { ok: false, http: 409, error: 'conflict' };
-  }
+  const already = await existingAcceptResult(orderId, bidId);
+  if (already) return already;
 
   if (bid.order.status !== 'OPEN' || bid.status !== 'PENDING') {
-    return { ok: false, http: 409, error: 'conflict' };
+    return (
+      (await existingAcceptResult(orderId, bidId)) ?? { ok: false, http: 409, error: 'conflict' }
+    );
   }
 
   const dates = checkBookingDates(bid.order.desiredStartDate, bid.order.desiredEndDate);
@@ -266,20 +276,16 @@ export async function acceptChannelOffer(
       return { booking: created } as const;
     });
     if ('error' in result) {
-      return { ok: false, http: 409, error: 'conflict' };
+      return (
+        (await existingAcceptResult(orderId, bidId)) ?? { ok: false, http: 409, error: 'conflict' }
+      );
     }
     return { ok: true, status: 'booked', bookingId: result.booking.id };
   } catch (error) {
     if (error instanceof AlreadyClosedError || prismaErrorCode(error) === 'P2002') {
-      const raced = await prisma.booking.findUnique({ where: { orderId } });
-      const accepted = await prisma.bid.findFirst({
-        where: { orderId, status: 'ACCEPTED' },
-        select: { id: true },
-      });
-      if (raced && accepted?.id === bidId) {
-        return { ok: true, status: 'already_booked', bookingId: raced.id };
-      }
-      return { ok: false, http: 409, error: 'conflict' };
+      return (
+        (await existingAcceptResult(orderId, bidId)) ?? { ok: false, http: 409, error: 'conflict' }
+      );
     }
     throw error;
   }

@@ -233,6 +233,10 @@ export async function POST(request: NextRequest) {
     externalId,
     result: result.status,
     deduplicated: result.status === 'duplicate',
-    ...('orderId' in result ? { orderId: result.orderId, published: result.published } : {}),
+    ...(result.status === 'created'
+      ? { orderId: result.orderId, published: result.published }
+      : result.status === 'duplicate' && result.orderId
+        ? { orderId: result.orderId }
+        : {}),
   });
 }

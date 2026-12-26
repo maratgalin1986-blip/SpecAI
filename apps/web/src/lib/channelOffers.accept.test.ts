@@ -63,4 +63,26 @@ describe('acceptChannelOffer idempotency', () => {
     });
     expect(transaction).not.toHaveBeenCalled();
   });
+
+  it('returns already_booked when a parallel accept of the same bid hits P2002', async () => {
+    bookingFindUnique.mockResolvedValueOnce(null).mockResolvedValue({ id: 'book1' });
+    bidFindFirst.mockResolvedValue({ id: 'bidAAAA' });
+    transaction.mockRejectedValue({ code: 'P2002' });
+    await expect(acceptChannelOffer('order1234', 'bidAAAA')).resolves.toEqual({
+      ok: true,
+      status: 'already_booked',
+      bookingId: 'book1',
+    });
+  });
+
+  it('returns already_booked when the overlapping booking is this same bid', async () => {
+    bookingFindUnique.mockResolvedValueOnce(null).mockResolvedValue({ id: 'book1' });
+    bidFindFirst.mockResolvedValue({ id: 'bidAAAA' });
+    transaction.mockResolvedValue({ error: 'conflict' });
+    await expect(acceptChannelOffer('order1234', 'bidAAAA')).resolves.toEqual({
+      ok: true,
+      status: 'already_booked',
+      bookingId: 'book1',
+    });
+  });
 });

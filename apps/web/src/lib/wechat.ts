@@ -97,6 +97,21 @@ export function detectWechatLocale(text: string): 'zh' | 'ru' | 'en' {
   return 'en';
 }
 
+export function wechatAcceptReply(
+  locale: 'zh' | 'ru' | 'en',
+  status: 'booked' | 'already_booked',
+  bookingId: string,
+): string {
+  if (status === 'already_booked') {
+    if (locale === 'zh') return `已确认该报价，预订 ${bookingId}`;
+    if (locale === 'en') return `This offer is already accepted. Booking ${bookingId}`;
+    return `Это предложение уже принято. Бронь ${bookingId}`;
+  }
+  if (locale === 'zh') return `已接受报价，预订 ${bookingId}`;
+  if (locale === 'en') return `Offer accepted. Booking ${bookingId}`;
+  return `Предложение принято. Бронь ${bookingId}`;
+}
+
 /** Placeholder outbound helper: never talks to WeChat unless explicitly enabled. */
 export async function sendWechatText(
   _openId: string,

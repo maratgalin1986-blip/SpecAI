@@ -10,6 +10,7 @@ import os
 import secrets
 import subprocess
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
 
 if os.environ.get("SPECAI_DISPOSABLE_DB") != "1":
     raise SystemExit("Set SPECAI_DISPOSABLE_DB=1 for a disposable database; never use production.")
@@ -48,6 +49,26 @@ prisma.booking.count({ where: { orderId: process.argv[1] } })
   .catch((e) => { console.error(e); process.exit(1); });
 """,
             order_id,
+        ],
+        cwd=ROOT,
+        env=os.environ.copy(),
+    )
+    return int(out.decode().strip())
+
+
+def order_count(external_id):
+    out = subprocess.check_output(
+        [
+            "node",
+            "-e",
+            """
+const { PrismaClient } = require('./packages/database/generated/client');
+const prisma = new PrismaClient();
+prisma.order.count({ where: { externalId: process.argv[1] } })
+  .then((n) => { console.log(n); return prisma.$disconnect(); })
+  .catch((e) => { console.error(e); process.exit(1); });
+""",
+            external_id,
         ],
         cwd=ROOT,
         env=os.environ.copy(),
@@ -162,7 +183,7 @@ def wechat_xml(open_id, content, msg_id):
 
 
 # --- MAX ---
-max_chat = "90001"
+max_chat = str(910000 + int(RUN[:4], 16) % 10000)
 created = max_post({
     "update_type": "message_created",
     "message": {
@@ -209,7 +230,7 @@ assert booking_count(max_order) == 1
 print("PASS: MAX order → 2 hidden offers → accept + duplicate = 1 booking", flush=True)
 
 # --- Telegram ---
-tg_chat = 90002
+tg_chat = 920000 + int(RUN[:4], 16) % 10000
 tg_created = tg_post({
     "message": {
         "message_id": 11,
@@ -327,4 +348,65 @@ guest.request(
 )
 assert booking_count(wx_oid) == 1
 print("PASS: WeChat zh order → duplicate MsgId → 报价 → 确认 = 1 booking", flush=True)
+
+# Concurrent duplicate webhook delivery of the same MAX message.
+race_chat = str(930000 + int(RUN[:4], 16) % 10000)
+race_mid = f"max-race-{RUN}"
+race_body = {
+    "update_type": "message_created",
+    "message": {
+        "body": {"mid": race_mid, "text": f"Нужен автокран завтра в Казани, race {RUN}"},
+        "recipient": {"chat_id": int(race_chat), "chat_type": "dialog"},
+        "sender": {"name": "Клиент MAX"},
+    },
+}
+
+def post_max_race():
+    client = Browser()
+    return client.request(
+        "/api/integrations/max", race_body, want=200,
+        headers={"x-max-bot-api-secret": MAX_SECRET},
+    )
+
+with ThreadPoolExecutor(max_workers=2) as pool:
+    raced = list(pool.map(lambda _: post_max_race(), range(2)))
+assert all(item.get("ok") is True for item in raced), raced
+assert {item.get("result") for item in raced} <= {"created", "duplicate"}
+assert order_count(f"max:{race_chat}:{race_mid}") == 1
+print("PASS: concurrent MAX webhook deliveries create strictly 1 order", flush=True)
+
+# Concurrent confirmations of the same offer.
+race_ma = add_machine(provider_a, "RACE-А", 24500)
+race_mb = add_machine(provider_b, "RACE-Б", 23000)
+race_created = max_post({
+    "update_type": "message_created",
+    "message": {
+        "body": {"mid": f"max-accept-{RUN}", "text": f"Нужен автокран завтра в Казани, accept {RUN}"},
+        "recipient": {"chat_id": 940000 + int(RUN[:4], 16) % 10000, "chat_type": "dialog"},
+        "sender": {"name": "Клиент MAX"},
+    },
+})
+assert race_created["result"] == "created", race_created
+race_oid = race_created["orderId"]
+race_bid = bid(provider_a, race_ma, 24500, 1000, race_oid)
+bid(provider_b, race_mb, 23000, 8000, race_oid)
+accept_body = {
+    "update_type": "offer_accept",
+    "orderId": race_oid, "bidId": race_bid, "chatId": str(940000 + int(RUN[:4], 16) % 10000),
+}
+
+def post_accept_race():
+    client = Browser()
+    return client.request(
+        "/api/integrations/max", accept_body, want=200,
+        headers={"x-max-bot-api-secret": MAX_SECRET},
+    )
+
+with ThreadPoolExecutor(max_workers=2) as pool:
+    accepted = list(pool.map(lambda _: post_accept_race(), range(2)))
+assert all(item.get("ok") is True for item in accepted), accepted
+assert accepted[0]["bookingId"] == accepted[1]["bookingId"]
+assert {item.get("status") for item in accepted} <= {"booked", "already_booked"}
+assert booking_count(race_oid) == 1
+print("PASS: concurrent same-offer accepts return one bookingId and 1 Booking", flush=True)
 print("PASS: outbound disabled (MAX/TELEGRAM/WECHAT_DISABLE_OUTBOUND=1)", flush=True)
