@@ -235,7 +235,7 @@ export default async function OrderDetailPage(props: { params: Promise<{ id: str
             {order.desiredStartDate.toLocaleDateString('ru-RU')} –{' '}
             {order.desiredEndDate.toLocaleDateString('ru-RU')} ·{' '}
             {isImported
-              ? `из ${order.source === 'WHATSAPP' ? 'WhatsApp' : 'Telegram'}${order.sourceChat ? ` (${order.sourceChat})` : ''}`
+              ? `из ${order.source === 'WHATSAPP' ? 'WhatsApp' : order.source === 'MAX' ? 'MAX' : 'Telegram'}${order.sourceChat ? ` (${order.sourceChat})` : ''}`
               : `от ${seesAllBids ? order.customer.name : customerShortName(order.customer.name)}`}
           </p>
         </div>
@@ -678,7 +678,33 @@ function OfferBody({
           за {pluralizeRu(parts.days, ['день', 'дня', 'дней'])}
         </span>
       </p>
-      {parts.shiftPrice !== null && parts.shifts !== null && (
+      {parts.hourly !== null && (
+        <dl className="grid grid-cols-3 gap-x-3 rounded-xl bg-graphite-50 px-3 py-2 text-xs text-graphite-700" data-hourly-breakdown>
+          <div>
+            <dt>Работа ({parts.hourly.payableHours} ч: факт {parts.hourly.actualHours} ч, мин. {parts.hourly.minHours} ч)</dt>
+            <dd className="font-semibold text-graphite-900">
+              {formatMoney(parts.hourly.workTotal, bid.currency)}
+            </dd>
+          </div>
+          <div>
+            <dt>Подача{parts.roadHours ? ` · дорога ${parts.roadHours} ч` : ''}</dt>
+            <dd className="font-semibold text-graphite-900">
+              {parts.hourly.deliveryTotal > 0
+                ? formatMoney(parts.hourly.deliveryTotal, bid.currency)
+                : parts.hourly.roadTotal > 0
+                  ? formatMoney(parts.hourly.roadTotal, bid.currency)
+                  : 'бесплатно'}
+            </dd>
+          </div>
+          <div>
+            <dt>Итого</dt>
+            <dd className="font-semibold text-graphite-900">
+              {formatMoney(parts.hourly.grandTotal, bid.currency)}
+            </dd>
+          </div>
+        </dl>
+      )}
+      {parts.hourly === null && parts.shiftPrice !== null && parts.shifts !== null && (
         <dl className="grid grid-cols-3 gap-x-3 rounded-xl bg-graphite-50 px-3 py-2 text-xs text-graphite-700">
           <div>
             <dt>Подача</dt>

@@ -36,6 +36,27 @@ export const bidBreakdownSchema = z.object({
     .max(366)
     .optional(),
   optionsNote: z.string().trim().max(300, 'Опции — до 300 знаков').optional(),
+  actualHours: z
+    .number({ invalid_type_error: 'Фактические часы — это число' })
+    .min(0, 'Фактические часы не могут быть отрицательными')
+    .max(744)
+    .optional(),
+  minBillableHours: z
+    .number({ invalid_type_error: 'Минимум часов — это число' })
+    .min(0, 'Минимум часов не может быть отрицательным')
+    .max(744)
+    .optional(),
+  hourlyRate: z
+    .number({ invalid_type_error: 'Ставка за час — это число' })
+    .positive('Ставка за час должна быть больше нуля')
+    .max(99_999_999)
+    .optional(),
+  roadHours: z
+    .number({ invalid_type_error: 'Время в дороге — это число' })
+    .min(0, 'Время в дороге не может быть отрицательным')
+    .max(200)
+    .optional(),
+  billRoadHourly: z.boolean().optional(),
 });
 
 export type BidBreakdownInput = z.infer<typeof bidBreakdownSchema>;

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 
 export interface CabinetNavItem {
   href: string;
@@ -26,7 +27,10 @@ export function CabinetLayout({
         aria-label={title}
         className="-mx-4 overflow-x-auto px-4 lg:sticky lg:top-24 lg:mx-0 lg:overflow-visible lg:px-0"
       >
-        <p className="cab-eyebrow mb-2 hidden lg:block">{title}</p>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <p className="cab-eyebrow hidden lg:block">{title}</p>
+          <LanguageSwitcher />
+        </div>
         <ul className="flex gap-2 lg:flex-col lg:gap-1">
           {items.map((item) => (
             <li key={item.href} className="shrink-0">

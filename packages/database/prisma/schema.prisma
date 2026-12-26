@@ -475,6 +475,7 @@ model Order {
 enum OrderSource {
   SITE
   TELEGRAM
+  MAX
   WHATSAPP
   OTHER
 }
@@ -506,6 +507,13 @@ model Bid {
   shiftPrice    Decimal? @db.Decimal(10, 2)
   shifts        Int?
   optionsNote   String?
+
+  // Hourly breakdown (lib/hourlyPricing.ts): payable = max(actualHours, minBillableHours).
+  actualHours      Decimal? @db.Decimal(6, 2)
+  minBillableHours Decimal? @db.Decimal(6, 2)
+  hourlyRate       Decimal? @db.Decimal(10, 2)
+  roadHours        Decimal? @db.Decimal(6, 2)
+  billRoadHourly   Boolean?
 
   @@index([orderId])
   @@index([equipmentId])

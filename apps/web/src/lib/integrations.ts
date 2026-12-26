@@ -11,6 +11,7 @@ function derive(purpose: string) {
 }
 
 export const telegramWebhookSecret = () => derive('telegram-webhook');
+export const maxWebhookSecret = () => process.env.MAX_WEBHOOK_SECRET?.trim() || derive('max-webhook');
 export const whatsappWebhookToken = () => derive('whatsapp-webhook');
 export const inboundApiToken = () => derive('inbound-api');
 

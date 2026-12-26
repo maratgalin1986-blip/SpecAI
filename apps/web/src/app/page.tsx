@@ -89,7 +89,7 @@ const SERVICES: {
     title: 'Автокраны',
     photo: 'crane',
     // Both rates on the card: one «от 4 500» next to «32 т» read as the 32-tonne price.
-    text: `25 т — ${fromPrice('crane')}, 32 т — ${fromPrice(CRANE_HEAVY_RATE)}: монтаж конструкций, погрузка и подъём грузов.`,
+    text: `Подбор автокранов до 250 т (25 т — ${fromPrice('crane')}, 32 т — ${fromPrice(CRANE_HEAVY_RATE)}): монтаж конструкций, погрузка и подъём грузов.`,
     price: fromPerHour('crane'),
   },
   {
@@ -103,7 +103,7 @@ const SERVICES: {
     icon: 'lift',
     title: 'Автовышка АГП',
     photo: 'agp',
-    text: 'Работы на высоте: фасады, кровля, освещение, вывески, обрезка деревьев.',
+    text: 'FAW АГП-25 и партнёрские автовышки — работы на высоте: фасады, кровля, освещение, вывески, обрезка деревьев.',
     price: fromPerHour('agp'),
   },
   {
@@ -145,7 +145,7 @@ const SERVICES: {
 
 const MARQUEE = [
   'Экскаваторы-погрузчики',
-  'Автокраны 25–32 т',
+  'Автокраны до 250 т',
   'Гидромолот',
   'Фронтальные погрузчики',
   'Тракторы МТЗ',

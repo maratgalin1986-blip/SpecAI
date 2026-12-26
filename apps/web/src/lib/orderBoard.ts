@@ -285,6 +285,7 @@ export function bidsLabel(count: number): string {
 
 export function sourceLabel(source: string): string | null {
   if (source === 'TELEGRAM') return 'из Telegram-чата';
+  if (source === 'MAX') return 'из MAX';
   if (source === 'WHATSAPP') return 'из WhatsApp-чата';
   if (source === 'OTHER') return 'из чата';
   return null;

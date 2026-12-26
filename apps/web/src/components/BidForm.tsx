@@ -7,6 +7,7 @@ import { Button } from '@specai/ui';
 import { formatMoney } from '@/lib/money';
 import { isProvider } from '@/lib/fleet';
 import { bidTotal } from '@/lib/offerBreakdown';
+import { calculateHourlyOffer } from '@/lib/hourlyPricing';
 
 interface EquipmentOption {
   id: string;
@@ -30,6 +31,11 @@ export interface ExistingBid {
   shiftPrice?: number | null;
   shifts?: number | null;
   optionsNote?: string | null;
+  actualHours?: number | null;
+  minBillableHours?: number | null;
+  hourlyRate?: number | null;
+  roadHours?: number | null;
+  billRoadHourly?: boolean | null;
 }
 
 const toNumber = (value: string) => {
@@ -67,10 +73,25 @@ export function BidForm({
         ? String(Math.round(suggestedDelivery))
         : '',
   );
+  const [mode, setMode] = useState<'shift' | 'hourly'>(
+    existing?.hourlyRate != null ? 'hourly' : 'shift',
+  );
   const [shiftPrice, setShiftPrice] = useState(
     existing?.shiftPrice != null ? String(existing.shiftPrice) : '',
   );
   const [shifts, setShifts] = useState(String(existing?.shifts ?? days ?? 1));
+  const [hourlyRate, setHourlyRate] = useState(
+    existing?.hourlyRate != null ? String(existing.hourlyRate) : '',
+  );
+  const [actualHours, setActualHours] = useState(
+    existing?.actualHours != null ? String(existing.actualHours) : '',
+  );
+  const [minBillableHours, setMinBillableHours] = useState(
+    existing?.minBillableHours != null ? String(existing.minBillableHours) : '4',
+  );
+  const [roadHours, setRoadHours] = useState(
+    existing?.roadHours != null ? String(existing.roadHours) : '0',
+  );
   const [price, setPrice] = useState(existing ? String(existing.price) : '');
   const [optionsNote, setOptionsNote] = useState(existing?.optionsNote ?? '');
   const [message, setMessage] = useState(existing?.message ?? '');
@@ -92,12 +113,39 @@ export function BidForm({
       .catch(() => setError('Не удалось загрузить технику, проверьте связь'));
   }, [session?.user.companyId]);
 
-  // The total follows the breakdown while a shift price is given.
+  // The total follows the breakdown while a shift price or hourly rate is given.
   const shiftValue = toNumber(shiftPrice);
   const shiftsValue = Math.max(1, Math.round(toNumber(shifts) || 1));
   const deliveryValue = delivery.trim() ? toNumber(delivery) : 0;
-  const hasBreakdown = shiftPrice.trim() !== '' && shiftValue > 0;
-  const total = hasBreakdown ? bidTotal(deliveryValue || 0, shiftValue, shiftsValue) : null;
+  const hourlyRateValue = toNumber(hourlyRate);
+  const actualHoursValue = toNumber(actualHours);
+  const minHoursValue = toNumber(minBillableHours);
+  const roadHoursValue = roadHours.trim() ? toNumber(roadHours) : 0;
+  const hasShiftBreakdown = mode === 'shift' && shiftPrice.trim() !== '' && shiftValue > 0;
+  const hasHourlyBreakdown =
+    mode === 'hourly' &&
+    hourlyRate.trim() !== '' &&
+    hourlyRateValue > 0 &&
+    actualHours.trim() !== '' &&
+    Number.isFinite(actualHoursValue) &&
+    actualHoursValue >= 0 &&
+    Number.isFinite(minHoursValue) &&
+    minHoursValue >= 0;
+  const hourlyPreview = hasHourlyBreakdown
+    ? calculateHourlyOffer({
+        actualHours: actualHoursValue,
+        minHours: minHoursValue,
+        hourlyRate: hourlyRateValue,
+        deliveryPrice: deliveryValue || 0,
+        roadHours: Number.isFinite(roadHoursValue) ? roadHoursValue : 0,
+      })
+    : null;
+  const hasBreakdown = hasHourlyBreakdown || hasShiftBreakdown;
+  const total = hasHourlyBreakdown
+    ? hourlyPreview!.grandTotal
+    : hasShiftBreakdown
+      ? bidTotal(deliveryValue || 0, shiftValue, shiftsValue)
+      : null;
   useEffect(() => {
     if (total !== null) setPrice(String(total));
   }, [total]);
@@ -123,15 +171,23 @@ export function BidForm({
         equipmentId,
         price: Number(price),
         message: message || undefined,
-        ...(hasBreakdown
+        ...(hasHourlyBreakdown
           ? {
               deliveryPrice: deliveryValue || 0,
-              shiftPrice: shiftValue,
-              shifts: shiftsValue,
+              actualHours: actualHoursValue,
+              minBillableHours: minHoursValue,
+              hourlyRate: hourlyRateValue,
+              roadHours: Number.isFinite(roadHoursValue) ? roadHoursValue : 0,
             }
-          : delivery.trim()
-            ? { deliveryPrice: deliveryValue || 0 }
-            : {}),
+          : hasShiftBreakdown
+            ? {
+                deliveryPrice: deliveryValue || 0,
+                shiftPrice: shiftValue,
+                shifts: shiftsValue,
+              }
+            : delivery.trim()
+              ? { deliveryPrice: deliveryValue || 0 }
+              : {}),
         optionsNote: optionsNote.trim() || undefined,
       }),
     });
@@ -210,6 +266,84 @@ export function BidForm({
         </select>
       </label>
 
+      <div className="flex gap-2" role="group" aria-label="Формат расчёта">
+        <button
+          type="button"
+          onClick={() => setMode('shift')}
+          className={`rounded-md px-3 py-1.5 text-xs font-semibold ${mode === 'shift' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'}`}
+        >
+          По сменам
+        </button>
+        <button
+          type="button"
+          onClick={() => setMode('hourly')}
+          className={`rounded-md px-3 py-1.5 text-xs font-semibold ${mode === 'hourly' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'}`}
+        >
+          По часам (факт / мин. + подача)
+        </button>
+      </div>
+      {mode === 'hourly' && (
+        <fieldset className="grid grid-cols-2 gap-2 sm:grid-cols-4" data-hourly-inputs>
+          <legend className="mb-1 text-sm">Почасовой расчёт (факт, минимум, подача, дорога)</legend>
+          <label className="flex flex-col gap-1 text-xs">
+            Ставка, ₽/ч
+            <input
+              type="number"
+              min={1}
+              step="1"
+              inputMode="numeric"
+              value={hourlyRate}
+              onChange={(e) => setHourlyRate(e.target.value)}
+              placeholder="3500"
+              className={field}
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-xs">
+            Факт. часов
+            <input
+              type="number"
+              min={0}
+              step="0.5"
+              inputMode="decimal"
+              value={actualHours}
+              onChange={(e) => setActualHours(e.target.value)}
+              placeholder="3"
+              className={field}
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-xs">
+            Мин. часов
+            <input
+              type="number"
+              min={0}
+              step="0.5"
+              inputMode="decimal"
+              value={minBillableHours}
+              onChange={(e) => setMinBillableHours(e.target.value)}
+              placeholder="4"
+              className={field}
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-xs">
+            Дорога, ч
+            <input
+              type="number"
+              min={0}
+              step="0.5"
+              inputMode="decimal"
+              value={roadHours}
+              onChange={(e) => setRoadHours(e.target.value)}
+              placeholder="1"
+              className={field}
+            />
+          </label>
+          {hourlyPreview && (
+            <p className="col-span-full rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-700">
+              Работа: {hourlyPreview.payableHours} ч × {formatMoney(hourlyPreview.hourlyRate)} = {formatMoney(hourlyPreview.workTotal)} · Подача: {formatMoney(hourlyPreview.deliveryTotal)} · Итого: <strong>{formatMoney(hourlyPreview.grandTotal)}</strong>
+            </p>
+          )}
+        </fieldset>
+      )}
       <fieldset className="grid grid-cols-3 gap-2">
         <legend className="mb-1 text-sm">Из чего складывается цена</legend>
         <label className="flex flex-col gap-1 text-xs">
