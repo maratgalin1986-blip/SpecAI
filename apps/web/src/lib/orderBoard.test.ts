@@ -113,6 +113,7 @@ describe('toBoardCard', () => {
     expect(card.customer).toBe('Рустем Г.');
     expect(card.sourceLabel).toBe('из Telegram-чата');
     expect(sourceLabel('WHATSAPP')).toBe('из WhatsApp-чата');
+    expect(sourceLabel('WECHAT')).toBe('из WeChat');
     expect(sourceLabel('SITE')).toBeNull();
   });
 });

@@ -202,7 +202,14 @@ export async function ingestMessage(message: IncomingMessage): Promise<IngestRes
   const waitsForOwner =
     !live && moderation?.status === 'skipped' && moderation.reason !== 'not-pending';
 
-  const sourceLabel = message.source === 'WHATSAPP' ? 'WhatsApp' : 'Telegram';
+  const sourceLabel =
+    message.source === 'WHATSAPP'
+      ? 'WhatsApp'
+      : message.source === 'MAX'
+        ? 'MAX'
+        : message.source === 'WECHAT'
+          ? 'WeChat'
+          : 'Telegram';
   if (live || waitsForOwner)
     await notifyTelegram(
       [

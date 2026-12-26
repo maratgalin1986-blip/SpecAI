@@ -48,7 +48,7 @@ export async function botUsername(): Promise<string | null> {
   if (configured) return configured;
   if (cachedBotUsername) return cachedBotUsername;
   const token = process.env.TELEGRAM_BOT_TOKEN;
-  if (!token) return null;
+  if (!token || process.env.TELEGRAM_DISABLE_OUTBOUND === '1') return null;
   try {
     const response = await fetch(`https://api.telegram.org/bot${token}/getMe`, {
       cache: 'no-store',

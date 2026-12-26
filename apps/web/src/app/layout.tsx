@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { InstallButton } from '@/components/InstallButton';
 import { TelegramMiniApp } from '@/components/TelegramMiniApp';
+import { MaxMiniApp } from '@/components/MaxMiniApp';
 import { Providers } from '@/components/Providers';
 import { SiteHeader } from '@/components/SiteHeader';
 import { SiteFooter } from '@/components/SiteFooter';
@@ -168,6 +169,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <LazyInstallPrompt />
           <InstallButton />
           <TelegramMiniApp />
+          <MaxMiniApp />
           <CookieNotice />
           {/* «Сторож»: Иван's question before the visitor leaves (home, machine and city pages). */}
           <LazyStorozh />

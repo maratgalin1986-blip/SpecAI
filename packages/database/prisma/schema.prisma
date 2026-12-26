@@ -477,6 +477,7 @@ enum OrderSource {
   TELEGRAM
   MAX
   WHATSAPP
+  WECHAT
   OTHER
 }
 
@@ -706,11 +707,23 @@ model NotificationSettings {
   // sha256 of the one-time token from the deep link, never the token itself.
   telegramLinkHash      String?
   telegramLinkExpiresAt DateTime?
+  // MAX private chat, set by "/start m_<token>" or bot_started payload (lib/notifications/maxLink.ts).
+  maxChatId             String?
+  maxLinkHash           String?
+  maxLinkExpiresAt      DateTime?
+  // WeChat Official Account openId (disabled-by-default adapter, lib/wechat.ts).
+  wechatOpenId          String?
+  wechatLinkHash        String?
+  wechatLinkExpiresAt   DateTime?
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
   @@index([telegramLinkHash])
   @@index([telegramChatId])
+  @@index([maxLinkHash])
+  @@index([maxChatId])
+  @@index([wechatLinkHash])
+  @@index([wechatOpenId])
 }
 
 // Expo push token of a signed-in device (several per user).

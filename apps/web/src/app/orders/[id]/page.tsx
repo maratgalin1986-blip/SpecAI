@@ -235,7 +235,7 @@ export default async function OrderDetailPage(props: { params: Promise<{ id: str
             {order.desiredStartDate.toLocaleDateString('ru-RU')} –{' '}
             {order.desiredEndDate.toLocaleDateString('ru-RU')} ·{' '}
             {isImported
-              ? `из ${order.source === 'WHATSAPP' ? 'WhatsApp' : order.source === 'MAX' ? 'MAX' : 'Telegram'}${order.sourceChat ? ` (${order.sourceChat})` : ''}`
+              ? `из ${order.source === 'WHATSAPP' ? 'WhatsApp' : order.source === 'MAX' ? 'MAX' : order.source === 'WECHAT' ? 'WeChat' : 'Telegram'}${order.sourceChat ? ` (${order.sourceChat})` : ''}`
               : `от ${seesAllBids ? order.customer.name : customerShortName(order.customer.name)}`}
           </p>
         </div>
@@ -679,9 +679,15 @@ function OfferBody({
         </span>
       </p>
       {parts.hourly !== null && (
-        <dl className="grid grid-cols-3 gap-x-3 rounded-xl bg-graphite-50 px-3 py-2 text-xs text-graphite-700" data-hourly-breakdown>
+        <dl
+          className="grid grid-cols-3 gap-x-3 rounded-xl bg-graphite-50 px-3 py-2 text-xs text-graphite-700"
+          data-hourly-breakdown
+        >
           <div>
-            <dt>Работа ({parts.hourly.payableHours} ч: факт {parts.hourly.actualHours} ч, мин. {parts.hourly.minHours} ч)</dt>
+            <dt>
+              Работа ({parts.hourly.payableHours} ч: факт {parts.hourly.actualHours} ч, мин.{' '}
+              {parts.hourly.minHours} ч)
+            </dt>
             <dd className="font-semibold text-graphite-900">
               {formatMoney(parts.hourly.workTotal, bid.currency)}
             </dd>

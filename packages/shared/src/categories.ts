@@ -77,7 +77,7 @@ export const CATEGORIES: readonly CategoryDef[] = [
     name: 'Экскаваторы гусеничные',
     group: 'earthmoving',
     emoji: '🚜',
-    keywords: ['экскаватор', 'полноповоротн', 'hitachi', 'хитачи', 'komatsu', 'коматсу'],
+    keywords: ['экскаватор', 'полноповоротн', 'hitachi', 'хитачи', 'komatsu', 'коматсу', '挖掘机'],
   },
   {
     slug: 'wheeled-excavators',
@@ -155,7 +155,17 @@ export const CATEGORIES: readonly CategoryDef[] = [
     name: 'Автокраны',
     group: 'lifting',
     emoji: '🏗️',
-    keywords: ['автокран', 'кран', 'кс-', 'ивановец', 'галичанин', 'клинцы'],
+    keywords: [
+      'автокран',
+      'кран',
+      'кс-',
+      'ивановец',
+      'галичанин',
+      'клинцы',
+      '汽车起重机',
+      '起重机',
+      '汽车吊',
+    ],
   },
   {
     slug: 'crane-trucks',

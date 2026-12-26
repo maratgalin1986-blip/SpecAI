@@ -61,6 +61,15 @@ import { collectSurveyReply } from '@/lib/groupPriceSurvey';
 import { tickDeferredOrderNotices } from '@/lib/deferredOrderNotices';
 import { checkRateLimit } from '@/lib/rateLimit';
 import { telegramApi } from '@/lib/telegramApi';
+import {
+  acceptChannelOffer,
+  callerOwnsOrder,
+  formatChannelOffers,
+  formatOffersText,
+  loadChannelOrder,
+  offersKeyboard,
+  parseOfferAccept,
+} from '@/lib/channelOffers';
 import { parseOfficeCommand } from '@/lib/office/telegramCommand';
 import { runStep } from '@/lib/office/run';
 import {
@@ -161,32 +170,94 @@ async function onPriceStep(chatId: number, step: PriceCallback) {
   await reply(chatId, askPricePhoneText(), CONTACT_KEYBOARD);
 }
 
+async function handleTelegramOffers(chatId: number, orderId: string) {
+  const order = await loadChannelOrder(orderId);
+  if (!order || order.status === 'PENDING_REVIEW') {
+    await reply(chatId, 'Заявка не найдена.');
+    return NextResponse.json({ ok: false, error: 'order_not_found' }, { status: 404 });
+  }
+  if (!(await callerOwnsOrder({ channel: 'telegram', chatId: String(chatId), order }))) {
+    await reply(chatId, 'Эта заявка вам не принадлежит.');
+    return NextResponse.json({ ok: false, error: 'forbidden' }, { status: 403 });
+  }
+  const offers = formatChannelOffers(order);
+  const text = formatOffersText(offers, 'ru');
+  await reply(chatId, text, offersKeyboard(order.id, offers));
+  return NextResponse.json({
+    ok: true,
+    channel: 'telegram',
+    result: 'offers',
+    orderId: order.id,
+    orderStatus: order.status,
+    offersCount: offers.length,
+    offers,
+    keyboard: offersKeyboard(order.id, offers),
+  });
+}
+
+async function handleTelegramAccept(chatId: number, orderId: string, bidId: string) {
+  const order = await loadChannelOrder(orderId);
+  if (!order) {
+    await reply(chatId, 'Заявка не найдена.');
+    return NextResponse.json({ ok: false, error: 'order_not_found' }, { status: 404 });
+  }
+  if (!(await callerOwnsOrder({ channel: 'telegram', chatId: String(chatId), order }))) {
+    await reply(chatId, 'Эта заявка вам не принадлежит.');
+    return NextResponse.json({ ok: false, error: 'forbidden' }, { status: 403 });
+  }
+  const accepted = await acceptChannelOffer(orderId, bidId);
+  if (!accepted.ok) {
+    await reply(chatId, accepted.http === 404 ? 'Предложение не найдено.' : 'Заявка уже закрыта.');
+    return NextResponse.json({ ok: false, error: accepted.error }, { status: accepted.http });
+  }
+  await reply(
+    chatId,
+    accepted.status === 'already_booked'
+      ? 'Это предложение уже принято.'
+      : 'Предложение принято, бронь создана.',
+  );
+  return NextResponse.json({
+    ok: true,
+    channel: 'telegram',
+    status: accepted.status,
+    bookingId: accepted.bookingId,
+    orderId,
+    bidId,
+  });
+}
+
 /** The order funnel's buttons: machine → when → where → phone (lib/botFunnel.ts). */
 async function onCallback(query: CallbackQuery) {
   await telegramApi('answerCallbackQuery', { callback_query_id: query.id });
   const chatId = query.message?.chat.id;
-  if (!chatId || query.message?.chat.type !== 'private') return;
+  if (!chatId || query.message?.chat.type !== 'private') return NextResponse.json({ ok: true });
+  const offer = parseOfferAccept(query.data);
+  if (offer) {
+    return handleTelegramAccept(chatId, offer.orderId, offer.bidId);
+  }
   // A flood of button presses costs nothing: 20 a minute per chat.
-  if (!checkRateLimit(`tg-cb:${chatId}`, { limit: 20, windowMs: 60_000 }).ok) return;
+  if (!checkRateLimit(`tg-cb:${chatId}`, { limit: 20, windowMs: 60_000 }).ok) {
+    return NextResponse.json({ ok: true });
+  }
   const priceStep = parsePriceCallback(query.data);
   if (priceStep) {
     await onPriceStep(chatId, priceStep);
-    return;
+    return NextResponse.json({ ok: true });
   }
   const step = parseCallback(query.data);
-  if (!step) return;
+  if (!step) return NextResponse.json({ ok: true });
   if (step.step === 'unsubscribe') {
     await unsubscribe(chatId);
     await reply(chatId, UNSUBSCRIBED_TEXT, { remove_keyboard: true });
-    return;
+    return NextResponse.json({ ok: true });
   }
   if (step.step === 'machine') {
     await reply(chatId, whenText(step.machine), whenKeyboard(step.machine, step.src));
-    return;
+    return NextResponse.json({ ok: true });
   }
   if (step.step === 'when') {
     await reply(chatId, PLACE_TEXT, placeKeyboard(step.machine, step.when, step.src));
-    return;
+    return NextResponse.json({ ok: true });
   }
   // One draft per chat: a second pass through the buttons updates it. No
   // name yet — personal data only after the consent notice at the phone step.
@@ -197,6 +268,7 @@ async function onCallback(query: CallbackQuery) {
   }
   await reply(chatId, askPhoneText(step), CONTACT_KEYBOARD);
   await reply(chatId, 'Передумали — можно отписаться:', { inline_keyboard: [[UNSUBSCRIBE]] });
+  return NextResponse.json({ ok: true });
 }
 
 // Telegram bot webhook: messages from groups/channels the bot is in, and
@@ -218,8 +290,7 @@ export async function POST(request: NextRequest) {
   // So do the delayed new-order alerts of «Пригласи друга».
   await tickDeferredOrderNotices('telegram');
   if (update?.callback_query) {
-    await onCallback(update.callback_query);
-    return NextResponse.json({ ok: true });
+    return (await onCallback(update.callback_query)) ?? NextResponse.json({ ok: true });
   }
   // The bot added to or removed from a group (lib/groupBot.ts). Errors are
   // logged: Telegram would only retry the same update.
@@ -365,6 +436,10 @@ export async function POST(request: NextRequest) {
   if (isPrivate && isPriceStart(text)) {
     await reply(message.chat.id, priceIntroText(), categoryKeyboard());
     return NextResponse.json({ ok: true, result: 'price-survey' });
+  }
+  const offersMatch = isPrivate ? /^\/offers\s+([a-zA-Z0-9_-]{4,64})$/.exec(text.trim()) : null;
+  if (offersMatch) {
+    return handleTelegramOffers(message.chat.id, offersMatch[1]!);
   }
   if (isPrivate && text.startsWith('/start')) {
     // «/start <source>»: the page and campaign the visitor came from.

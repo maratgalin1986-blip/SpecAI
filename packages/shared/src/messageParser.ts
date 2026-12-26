@@ -44,6 +44,10 @@ const REQUEST_PATTERNS: RegExp[] = [
   re(/\bвозьм(у|ем)\b/),
   re(/\bаренд(овать|ую|уем)\b/),
   re(/\b(в|на) аренду (на|с|до|завтра|сегодня)\b/),
+  /需要/,
+  /求租/,
+  /租赁/,
+  /租用/,
 ];
 
 // "I offer …" signals — providers advertising their machines.
@@ -67,6 +71,18 @@ const OFFER_PATTERNS: RegExp[] = [
 const DISTRICTS: { name: string; pattern: RegExp }[] = [
   { name: 'Тукаевский район', pattern: re(/тукаев/) },
 ];
+
+/** A few city names written in Chinese, for WeChat Official Account messages. */
+const CHINESE_CITIES: { name: string; pattern: RegExp }[] = [
+  { name: 'Казань', pattern: /喀山/ },
+  { name: 'Москва', pattern: /莫斯科/ },
+  { name: 'Набережные Челны', pattern: /切尔内|卡马河畔切尔尼/ },
+  { name: 'Санкт-Петербург', pattern: /圣彼得堡/ },
+];
+
+function chineseCity(text: string): string | undefined {
+  return CHINESE_CITIES.find((row) => row.pattern.test(text))?.name;
+}
 
 const MONTHS: Record<string, number> = {
   янв: 0,
@@ -114,8 +130,8 @@ function extractDates(text: string, now: Date): { start: Date; end: Date; found:
   let end: Date | undefined;
 
   if (/послезавтра/.test(text)) start = addDays(today, 2);
-  else if (/завтра/.test(text)) start = addDays(today, 1);
-  else if (/сегодня|сейчас|срочно/.test(text)) start = today;
+  else if (/завтра|明天/.test(text)) start = addDays(today, 1);
+  else if (/сегодня|сейчас|срочно|今天|现在/.test(text)) start = today;
 
   // "с 5 по 10 октября", "с 5 октября по 10 октября", "5-10 октября"
   const range = text.match(
@@ -167,7 +183,10 @@ export function parseEquipmentRequest(raw: string, now: Date = new Date()): Pars
 
   // The original text: names that are also ordinary words («Киров», «Шахты»)
   // count only capitalised.
-  const city = findCityInText(raw)?.city.name ?? DISTRICTS.find((d) => d.pattern.test(text))?.name;
+  const city =
+    findCityInText(raw)?.city.name ??
+    DISTRICTS.find((d) => d.pattern.test(text))?.name ??
+    chineseCity(raw);
   if (city) signals.push(`город: ${city}`);
   const phone = extractPhone(raw);
   const dates = extractDates(text, now);
@@ -199,6 +218,6 @@ export function parseEquipmentRequest(raw: string, now: Date = new Date()): Pars
 export function requestFingerprint(raw: string): string {
   return normalize(raw)
     .replace(/(?:\+7|8|7)[\s\-(]*\d{3}[\s\-)]*\d{3}[\s-]*\d{2}[\s-]*\d{2}/g, '')
-    .replace(/[^a-zа-я0-9]/g, '')
+    .replace(/[^a-zа-я0-9\u4e00-\u9fff]/g, '')
     .slice(0, 300);
 }
