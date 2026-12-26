@@ -3,8 +3,7 @@
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { Icon } from '@/components/Icon';
-import { OrderSheet, orderSource } from '@/components/OrderSheet';
-import { useJourneyInView } from '@/components/useJourneyInView';
+import { catalogRequestHref } from '@/lib/catalogRequest';
 import { isOnShift, SHIFT, SITE } from '@/lib/site';
 import { hidesContactBar } from '@/lib/workPages';
 import { watchLeadForms } from '@/lib/overlayClear';
@@ -17,14 +16,11 @@ function WhatsAppIcon({ className = 'h-5 w-5' }: { className?: string }) {
   );
 }
 
-// Mobile: a sticky bar with the most-used actions: call, WhatsApp and
-// «Заказать», which opens the short order form in place (OrderSheet).
-// Desktop: a round WhatsApp button above the AI assistant.
+// Mobile: keep the everyday phone call and the marketplace entry within reach.
 export function MessengerButtons() {
   const pathname = usePathname();
   // Known only on the client (the server does not know the visitor's time).
   const [onShift, setOnShift] = useState<boolean | null>(null);
-  const [orderOpen, setOrderOpen] = useState(false);
   useEffect(() => {
     const update = () => setOnShift(isOnShift());
     update();
@@ -59,7 +55,6 @@ export function MessengerButtons() {
   // A lead form in use or on the screen: the other floating buttons step aside
   // (lib/overlayClear.ts, globals.css html[data-lead-form-view]).
   useEffect(() => watchLeadForms(), []);
-  const inJourney = useJourneyInView(pathname);
   // /stroyka is full-screen with its own call buttons and no outbound links;
   // cabinets, order pages and sign-in forms keep their buttons uncovered.
   const hidden = hidesContactBar(pathname);
@@ -76,7 +71,7 @@ export function MessengerButtons() {
         aria-label="Быстрая связь"
         data-bottom-bar
         data-platform-chrome
-        className="contact-bar fixed inset-x-0 bottom-0 z-40 grid grid-cols-3 gap-1.5 border-t border-slate-200 bg-white/95 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur sm:hidden"
+        className="contact-bar fixed inset-x-0 bottom-0 z-40 grid grid-cols-2 gap-1.5 border-t border-slate-200 bg-white/95 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur sm:hidden"
       >
         <a
           href={SITE.phoneHref}
@@ -96,45 +91,14 @@ export function MessengerButtons() {
           )}
         </a>
         <a
-          href={SITE.whatsappHref}
-          target="_blank"
-          rel="noopener"
-          className="flex min-h-12 items-center justify-center gap-1.5 rounded-lg bg-emerald-700 text-sm font-semibold text-white"
-        >
-          <WhatsAppIcon className="h-4 w-4" />
-          {/* The narrowest phones: the icon, the word for screen readers. */}
-          <span className="max-[379px]:sr-only">WhatsApp</span>
-        </a>
-        {/* The short form opens in place (OrderSheet): no trip to another
-            page and no long scroll to a form further down. */}
-        <button
-          type="button"
-          aria-haspopup="dialog"
-          onClick={() => setOrderOpen(true)}
+          href={catalogRequestHref(
+            pathname?.startsWith('/arenda/') ? pathname.split('/')[2] : null,
+          )}
           className="flex min-h-12 items-center justify-center gap-1.5 rounded-lg bg-slate-900 text-sm font-bold text-white"
         >
-          <Icon name="document" className="h-4 w-4" /> Заказать
-        </button>
-      </nav>
-      {orderOpen && (
-        <OrderSheet
-          source={orderSource('bottom-bar', pathname)}
-          onClose={() => setOrderOpen(false)}
-        />
-      )}
-      <aside aria-label="WhatsApp" data-platform-chrome>
-        <a
-          href={SITE.whatsappHref}
-          target="_blank"
-          rel="noopener"
-          aria-label="Написать в WhatsApp"
-          className={`wa-fab fixed bottom-20 right-6 z-50 hidden h-12 w-12 items-center justify-center rounded-full bg-emerald-700 text-white shadow-lg transition hover:scale-105 hover:bg-emerald-600 sm:flex ${
-            inJourney ? 'pointer-events-none opacity-0' : 'opacity-100'
-          }`}
-        >
-          <WhatsAppIcon className="h-6 w-6" />
+          <Icon name="document" className="h-4 w-4" /> Заказать технику
         </a>
-      </aside>
+      </nav>
     </>
   );
 }

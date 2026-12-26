@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@specai/database';
 import { getRequestUser } from '@/lib/requestUser';
-import { houseFirstBids, isProvider, isHouseManager } from '@/lib/fleet';
+import { HOUSE_COMPANY_ID, houseFirstBids, isProvider, isHouseManager } from '@/lib/fleet';
+import { orderHousePriority } from '@/lib/orderHousePriority';
 import { loadCompanyStats } from '@/lib/companyStats';
 import { EMPTY_STATS, reliability } from '@/lib/reliability';
 import { customerShortName } from '@/lib/customerPrivacy';
@@ -116,8 +117,17 @@ export async function GET(request: NextRequest, props: { params: Promise<{ id: s
       },
     };
   };
-  // СпецПласт16 always leads the list (owner's rule), the rest by price.
-  const ordered = houseFirstBids(rest.bids, (bid) => bid.equipment.company.id).map(withTrust);
+  const house =
+    isOwner && rest.bids.some((bid) => bid.equipment.company.id === HOUSE_COMPANY_ID)
+      ? await prisma.company.findUnique({
+          where: { id: HOUSE_COMPANY_ID },
+          select: { baseLat: true, baseLon: true, deliveryRadiusKm: true },
+        })
+      : null;
+  const housePriority = orderHousePriority(rest.location, house);
+  const ordered = houseFirstBids(rest.bids, (bid) => bid.equipment.company.id, housePriority).map(
+    withTrust,
+  );
   const bids = isOwner
     ? ordered.map((bid) => bidForCustomer(bid, rest.booking?.status))
     : ordered.filter((bid) => bid.equipment.company.id === currentUser.companyId);
@@ -157,7 +167,7 @@ export async function GET(request: NextRequest, props: { params: Promise<{ id: s
       }),
       // Requisites «Заказываю от …»: the customer's own; the provider reads them
       // on the confirmed booking (GET /api/bookings?as=provider).
-      ...(isOwner ? { customerId, buyer } : {}),
+      ...(isOwner ? { customerId, buyer, housePriority } : {}),
       ...contact,
       ...(chatContact ? { chatContact } : {}),
       customer: isOwner ? rest.customer : { name: customerShortName(rest.customer.name) },
