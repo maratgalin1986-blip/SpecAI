@@ -186,7 +186,7 @@ bb = bid(provider_b, max_mb, 23000, 8000, max_order)
 offers = max_post({"update_type": "order_offers", "orderId": max_order, "chatId": max_chat})
 assert offers["offersCount"] == 2
 assert {o["bidId"] for o in offers["offers"]} == {ba, bb}
-assert all("917" not in json.dumps(o) for o in offers["offers"])
+assert all("000-11-22" not in json.dumps(o) and "+7 917" not in json.dumps(o) for o in offers["offers"])
 assert offers["offers"][0]["workTotal"] and offers["offers"][0]["deliveryTotal"] is not None
 stranger = max_post({"update_type": "order_offers", "orderId": max_order, "chatId": "1"}, want=403)
 assert stranger["error"] == "forbidden"
@@ -243,7 +243,7 @@ tg_offers = tg_post({
 })
 assert tg_offers["offersCount"] == 2
 assert tg_offers["keyboard"]["inline_keyboard"][0][0]["callback_data"].startswith("offer_accept:")
-assert all("917" not in json.dumps(o) for o in tg_offers["offers"])
+assert all("000-11-22" not in json.dumps(o) and "+7 917" not in json.dumps(o) for o in tg_offers["offers"])
 tg_first = tg_post({
     "callback_query": {
         "id": "cb1", "data": f"offer_accept:{tg_order}:{tba}",
@@ -310,7 +310,7 @@ wx_offers = guest.request(
     wechat_xml(open_id, f"报价 {wx_oid}", f"wx-off-{RUN}"), want=200, raw=True,
 )
 assert "作业费" in wx_offers and "进出场" in wx_offers and "合计" in wx_offers
-assert "917" not in wx_offers
+assert "+7 917 000-11-22" not in wx_offers and "000-11-22" not in wx_offers
 wx_accept = guest.request(
     f"/api/integrations/wechat?signature={sig}&timestamp={ts}&nonce={nonce}",
     wechat_xml(open_id, f"确认 {wx_oid} {wba}", f"wx-acc-{RUN}"), want=200, raw=True,

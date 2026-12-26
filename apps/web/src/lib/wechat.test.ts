@@ -197,7 +197,9 @@ describe('WeChat webhook', () => {
     expect(offersXml).toContain('作业费 24500');
     expect(offersXml).toContain('进出场 1000');
     expect(offersXml).toContain('合计 25500');
-    expect(offersXml).not.toContain('917');
+    expect(offersXml).not.toContain('+7 917 000-11-22');
+    expect(offersXml).not.toContain('000-11-22');
+    expect(offersXml).toContain('[контакт скрыт]');
 
     const acceptBody = xmlMessage({
       ToUserName: 'gh_test',

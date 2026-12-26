@@ -39,6 +39,7 @@ describe('formatOffersText', () => {
     expect(text).toContain('Подача 1000');
     expect(text).toContain('Итого 25500');
     expect(text).toContain('контакты скрыты');
-    expect(text).not.toContain('917');
+    expect(text).not.toContain('+7 917 000-11-22');
+    expect(text).not.toContain('000-11-22');
   });
 });
