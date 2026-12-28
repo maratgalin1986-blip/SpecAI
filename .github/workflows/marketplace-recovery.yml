@@ -2,7 +2,7 @@ name: Marketplace recovery verification
 
 on:
   push:
-    branches: [dot-aggregator-recovery]
+    branches: [dot-aggregator-recovery, taxi24-stand-from-main]
 
 permissions:
   contents: read
@@ -22,6 +22,12 @@ jobs:
       NEXTAUTH_URL: http://127.0.0.1:3461
       NEXTAUTH_SECRET: test-only-not-used-outside-this-run
       SPECAI_DISPOSABLE_DB: '1'
+      CHANNELS_E2E_DB: postgresql://specai_e2e:local_ci_only@127.0.0.1:55432/specai_e2e
+      CHANNELS_E2E_BASE: http://127.0.0.1:3461
+      MAX_DISABLE_OUTBOUND: '1'
+      WECHAT_DISABLE_OUTBOUND: '1'
+      TELEGRAM_DISABLE_OUTBOUND: '1'
+      WECHAT_TOKEN: localtestonly
       NEXT_TELEMETRY_DISABLED: '1'
     steps:
       - uses: actions/checkout@v4
@@ -62,6 +68,7 @@ jobs:
           for _ in {1..60}; do
             if curl -fsS --max-time 2 http://127.0.0.1:3461/api/categories >/dev/null 2>&1; then
               python3 apps/web/e2e/marketplace-local.py
+              python3 apps/web/e2e/channels-local.py
               exit 0
             fi
             sleep 2

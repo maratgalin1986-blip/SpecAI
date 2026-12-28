@@ -1,7 +1,7 @@
 {
   "git": {
     "deploymentEnabled": {
-      "dot-aggregator-recovery": false
+      "dot-aggregator-recovery": false, "main": false, "taxi24-stand-from-main": false
     }
   }
 }
