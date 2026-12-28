@@ -89,7 +89,7 @@ const SERVICES: {
     title: 'Автокраны',
     photo: 'crane',
     // Both rates on the card: one «от 4 500» next to «32 т» read as the 32-tonne price.
-    text: `25 т — ${fromPrice('crane')}, 32 т — ${fromPrice(CRANE_HEAVY_RATE)}: монтаж конструкций, погрузка и подъём грузов.`,
+    text: `Подбор автокранов до 250 т (25 т — ${fromPrice('crane')}, 32 т — ${fromPrice(CRANE_HEAVY_RATE)}): монтаж конструкций, погрузка и подъём грузов.`,
     price: fromPerHour('crane'),
   },
   {
@@ -103,7 +103,7 @@ const SERVICES: {
     icon: 'lift',
     title: 'Автовышка АГП',
     photo: 'agp',
-    text: 'Работы на высоте: фасады, кровля, освещение, вывески, обрезка деревьев.',
+    text: 'FAW АГП-25 и партнёрские автовышки — работы на высоте: фасады, кровля, освещение, вывески, обрезка деревьев.',
     price: fromPerHour('agp'),
   },
   {
@@ -128,16 +128,24 @@ const SERVICES: {
     price: fromPerHour('tractor'),
   },
   {
-    icon: 'helmet',
-    title: 'Техника с машинистом',
+    icon: 'loader',
+    title: 'Самосвалы',
+    photo: 'truck',
+    text: 'Перевозка грунта, песка и щебня, вывоз снега.',
+    price: fromPerHour('truck'),
+  },
+  {
+    icon: 'loader',
+    title: 'Бульдозеры',
     photo: 'dozer',
-    text: 'Опытные машинисты, работа по договору, документы и ЭДО для юрлиц.',
+    text: 'Планировка площадок, перемещение и разравнивание грунта.',
+    price: fromPerHour('dozer'),
   },
 ];
 
 const MARQUEE = [
   'Экскаваторы-погрузчики',
-  'Автокраны 25–32 т',
+  'Автокраны до 250 т',
   'Гидромолот',
   'Фронтальные погрузчики',
   'Тракторы МТЗ',
@@ -217,18 +225,20 @@ const SERVICE_CATEGORY: Record<string, string> = {
   'Экскаваторы-погрузчики': 'backhoe-loaders',
   Гидромолот: 'backhoe-loaders',
   'Гусеничные экскаваторы': 'excavators',
-  'Колёсный экскаватор с гидромолотом': 'excavators',
+  'Колёсный экскаватор с гидромолотом': 'wheeled-excavators',
   Автокраны: 'cranes',
   'Манипулятор КМУ 7 т': 'crane-trucks',
   'Автовышка АГП': 'aerial-platforms',
   'Фронтальные погрузчики': 'loaders',
   Виброкаток: 'rollers',
   Тракторы: 'tractors',
+  Самосвалы: 'dump-trucks',
+  Бульдозеры: 'bulldozers',
 };
 
 /**
- * Two cards share a catalog category («Гидромолот» is the backhoe loaders',
- * the wheeled one the excavators'): the category's free count goes on its
+ * Two cards share the backhoe category (one shows the hydraulic hammer):
+ * the category's free count goes on its
  * first card only, so the cards add up to the headline's «единиц техники
  * свободно» instead of counting the same machines twice.
  */
@@ -252,6 +262,8 @@ const SERVICE_LANDING: Record<string, string> = {
   'Манипулятор КМУ 7 т': 'manipulyator-kmu',
   'Автовышка АГП': 'avtovyshka-agp',
   Виброкаток: 'vibrokatok',
+  Самосвалы: 'samosval',
+  Бульдозеры: 'buldozer',
 };
 
 /** After «Парк СпецПласт16:» the list goes on in lower case. */
@@ -321,7 +333,9 @@ export default async function HomePage() {
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
               </span>
               {/* Narrower letter-spacing than other eyebrows: one line at 360 px. */}
-              <span className="eyebrow text-slate-200 max-sm:!tracking-[0.06em]">{SITE.reach}</span>
+              <span className="eyebrow text-slate-200 max-sm:!tracking-[0.06em]">
+                {SITE.platform} от {SITE.name}
+              </span>
             </div>
             <h1
               className="float-in mt-4 text-[2.25rem] font-extrabold leading-[1.02] tracking-[-0.04em] sm:mt-6 sm:text-6xl"
@@ -357,7 +371,7 @@ export default async function HomePage() {
               style={{ animationDelay: '360ms' }}
             >
               <a
-                href="#callback"
+                href="/request"
                 data-magnet
                 className="group relative inline-flex w-full items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-2xl bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 px-4 py-4 text-lg font-extrabold sm:gap-3 sm:px-7 sm:py-5 text-slate-950 shadow-2xl shadow-amber-500/40 ring-2 ring-amber-200/70 transition hover:brightness-110 sm:text-2xl"
               >
@@ -415,6 +429,12 @@ export default async function HomePage() {
               className="float-in mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-semibold text-slate-200"
               style={{ animationDelay: '420ms' }}
             >
+              <a
+                href="#catalog"
+                className="link-draw inline-flex min-h-[44px] items-center hover:text-white"
+              >
+                Каталог техники
+              </a>
               <a
                 href="#podbor"
                 className="link-draw group inline-flex min-h-[44px] items-center hover:text-white"
@@ -519,7 +539,7 @@ export default async function HomePage() {
         <TaskWizard />
       </div>
 
-      <section className="depth show-stage">
+      <section id="catalog" className="depth show-stage">
         <ShowOrbs />
         <Reveal>
           <div className="eyebrow text-amber-700">Техника и цены</div>

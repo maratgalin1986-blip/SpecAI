@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { Prisma, prisma } from '@specai/database';
 import { createEquipmentSchema, equipmentSearchQuerySchema } from '@specai/shared';
 import { getRequestUser } from '@/lib/requestUser';
-import { EQUIPMENT_ORDER_BY, totalPagesFor } from '@/lib/pagination';
+import { equipmentOrderBy, totalPagesFor } from '@/lib/pagination';
 import { freshFirst } from '@/lib/aktualno';
+import { catalogHousePriority } from '@/lib/catalogHousePriorityData';
 import { PUBLIC_FLEET, PUBLISHED_FLEET, isProvider } from '@/lib/fleet';
 import { INVALID_JSON_MESSAGE, readJson, zodErrorMessage } from '@/lib/apiInput';
 import { listingPhoto } from '@/lib/equipmentPhoto';
@@ -67,6 +68,7 @@ export async function GET(request: NextRequest) {
     name: query ? { contains: query, mode: 'insensitive' } : undefined,
   };
 
+  const localPriority = !ownFleet && (await catalogHousePriority(city));
   const [total, loaded] = await Promise.all([
     prisma.equipment.count({ where }),
     prisma.equipment.findMany({
@@ -78,13 +80,14 @@ export async function GET(request: NextRequest) {
       },
       skip: (page - 1) * pageSize,
       take: pageSize,
-      orderBy: EQUIPMENT_ORDER_BY[sort],
+      orderBy: equipmentOrderBy(sort, localPriority),
     }),
   ]);
 
   // «Актуализация»: as in the site's catalogue, fresh answers a bit higher in
-  // the default order (house fleet still first); the provider's own list as stored.
-  const equipment = sort === 'newest' && !ownFleet ? freshFirst(loaded, new Date()) : loaded;
+  // the default order; the provider's own list stays as stored.
+  const equipment =
+    sort === 'newest' && !ownFleet ? freshFirst(loaded, new Date(), localPriority) : loaded;
   // The app shows photoUrl: the machine's own photo or an example one.
   const origin = request.nextUrl.origin;
   return NextResponse.json({

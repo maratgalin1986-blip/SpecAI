@@ -8,6 +8,7 @@ import { isAdminArea, isStandalonePage } from '@/components/PublicOnly';
 import { SITE } from '@/lib/site';
 
 import { AuthStatus } from '@/components/AuthStatus';
+import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { OrderSheet, orderSource } from '@/components/OrderSheet';
 
 // The marketplace first (owner, 2026-10-11: a board of orders and a list of
@@ -257,6 +258,7 @@ export function SiteHeader() {
               </a>
             ))}
             <MoreMenu />
+            <LanguageSwitcher />
             <AuthStatus />
             {/* The number itself on a computer: nobody should scroll to find it. */}
             <a

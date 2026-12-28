@@ -11,7 +11,7 @@ import { cleanInn, innLengthFor, isValidInn } from './inn';
 export const LEGAL_FORMS = [
   { id: 'LEGAL', label: 'Юрлицо (ООО, АО)' },
   { id: 'IP', label: 'ИП' },
-  { id: 'SELF', label: 'Самозанятый' },
+  { id: 'SELF', label: 'Самозанятый без ИП' },
   { id: 'PERSON', label: 'Физлицо' },
 ] as const;
 export type LegalForm = (typeof LEGAL_FORMS)[number]['id'];

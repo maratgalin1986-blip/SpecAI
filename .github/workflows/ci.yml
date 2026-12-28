@@ -65,6 +65,7 @@ jobs:
           git show "origin/${{ github.base_ref }}:packages/database/prisma/schema.prisma" > "$RUNNER_TEMP/base.prisma"
           cd packages/database
           npx prisma db push --skip-generate --schema "$RUNNER_TEMP/base.prisma"
+          npx tsx prisma/ensure-order-external-id-unique.ts
           npx prisma db push --skip-generate --schema prisma/schema.prisma
 
       - name: Build

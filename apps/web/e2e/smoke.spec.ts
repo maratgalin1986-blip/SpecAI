@@ -214,7 +214,12 @@ test('hero order button above the fold on a phone', async ({ page }, testInfo) =
   ]) {
     await page.setViewportSize(size);
     await page.goto('/?intro=0', { waitUntil: 'load' });
-    const cta = page.locator('main a[href="#callback"]').first();
+    const cta = page
+      .getByRole('main')
+      .getByRole('link', { name: 'Заказать технику', exact: true })
+      .first();
+    await expect(cta).toHaveAttribute('href', '/request');
+    await expect(cta).toBeInViewport({ ratio: 1 });
     const box = (await cta.boundingBox())!;
     const bar = (await page.getByRole('navigation', { name: 'Быстрая связь' }).boundingBox())!;
     expect(box.y + box.height, `${size.width}x${size.height}`).toBeLessThanOrEqual(bar.y);

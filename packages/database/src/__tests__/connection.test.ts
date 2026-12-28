@@ -78,6 +78,14 @@ describe('locateQueryEngine', () => {
     const env: NodeJS.ProcessEnv = { PRISMA_QUERY_ENGINE_LIBRARY: '/opt/engine.so.node' };
     expect(locateQueryEngine(cwd, env)).toBe('/opt/engine.so.node');
   });
+
+  it('lets Prisma select the local Windows engine alongside the Vercel engine', () => {
+    const { cwd } = setup([
+      'query_engine-windows.dll.node',
+      'libquery_engine-rhel-openssl-3.0.x.so.node',
+    ]);
+    expect(locateQueryEngine(cwd, {})).toBeUndefined();
+  });
 });
 
 describe('applyDatabaseEnvOverrides', () => {

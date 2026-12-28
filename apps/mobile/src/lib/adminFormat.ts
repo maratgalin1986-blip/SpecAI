@@ -88,7 +88,9 @@ export function updatedLabel(value: string | Date): string {
 const SOURCE_LABELS: Record<string, string> = {
   SITE: 'Сайт',
   TELEGRAM: 'Telegram',
+  MAX: 'MAX',
   WHATSAPP: 'WhatsApp',
+  WECHAT: 'WeChat',
   OTHER: 'Другой чат',
 };
 

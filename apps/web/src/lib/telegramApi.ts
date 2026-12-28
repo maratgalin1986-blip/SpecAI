@@ -8,6 +8,11 @@ export interface TelegramResponse<T = unknown> {
   error_code?: number;
   /** No answer within the timeout: Telegram may still have done it. */
   timedOut?: boolean;
+  skipped?: boolean;
+}
+
+export function telegramOutboundDisabled(): boolean {
+  return process.env.TELEGRAM_DISABLE_OUTBOUND === '1';
 }
 
 /** Calls the Bot API and gives Telegram's answer (the result or the error). */
@@ -15,6 +20,7 @@ export async function telegramRequest<T = unknown>(
   method: string,
   body: unknown,
 ): Promise<TelegramResponse<T>> {
+  if (telegramOutboundDisabled()) return { ok: true, skipped: true };
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) return { ok: false, description: 'no token' };
   try {

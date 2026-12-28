@@ -113,4 +113,15 @@ describe('parseEquipmentRequest: more machine types from chats', () => {
       requestFingerprint('нужен ТРАЛ завтра +7 927 000-11-22'),
     );
   });
+
+  it('recognises a Chinese crane request and keeps a non-empty fingerprint', () => {
+    const text = '需要汽车起重机明天在喀山作业，请报价';
+    const r = parseEquipmentRequest(text, NOW);
+    expect(r.isRequest).toBe(true);
+    expect(r.categorySlug).toBe('cranes');
+    expect(r.city).toBe('Казань');
+    expect(r.confidence).toBeGreaterThanOrEqual(0.7);
+    expect(requestFingerprint(text).length).toBeGreaterThan(4);
+    expect(requestFingerprint(text)).not.toBe(requestFingerprint('需要挖掘机明天在莫斯科作业'));
+  });
 });

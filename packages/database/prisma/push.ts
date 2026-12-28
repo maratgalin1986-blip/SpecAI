@@ -25,6 +25,16 @@ for (const key of ['DATABASE_URL', 'DIRECT_URL'] as const) {
   if (url && isYandexDatabaseUrl(url)) process.env[key] = resolveDatabaseUrl(url);
 }
 
+if (process.env.DATABASE_URL || process.env.DIRECT_URL) {
+  const unique = spawnSync('tsx', ['prisma/ensure-order-external-id-unique.ts'], {
+    stdio: 'inherit',
+    shell: process.platform === 'win32',
+  });
+  if ((unique.status ?? 1) !== 0) {
+    process.exit(unique.status ?? 1);
+  }
+}
+
 const result = spawnSync('prisma', ['db', 'push', ...process.argv.slice(2)], {
   stdio: 'inherit',
   shell: process.platform === 'win32',

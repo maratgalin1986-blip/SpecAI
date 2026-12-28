@@ -5,6 +5,7 @@
 // those parts are shown too. Pure, unit-tested.
 
 import { customerRates } from './equipmentCatalog';
+import { calculateHourlyOffer, type HourlyPricingResult } from './hourlyPricing';
 import { formatMoney } from './money';
 import { pluralizeRu } from './pluralize';
 
@@ -20,6 +21,9 @@ export interface OfferBreakdown {
   shiftPrice: number | null;
   shifts: number | null;
   optionsNote: string | null;
+  hourly: HourlyPricingResult | null;
+  roadHours: number | null;
+  billRoadHourly: boolean;
 }
 
 /** The breakdown columns of a bid (Prisma Decimals come as objects). */
@@ -28,6 +32,11 @@ export interface BidParts {
   shiftPrice?: unknown;
   shifts?: unknown;
   optionsNote?: string | null;
+  actualHours?: unknown;
+  minBillableHours?: unknown;
+  hourlyRate?: unknown;
+  roadHours?: unknown;
+  billRoadHourly?: boolean | null;
 }
 
 const DAY = 86_400_000;
@@ -108,6 +117,22 @@ export function offerBreakdown(
   const { hour: cardHour, shift: cardShift } = cardRates(equipment);
   const shiftPrice = num(parts.shiftPrice);
   const shifts = num(parts.shifts);
+  const actualHours = amount(parts.actualHours);
+  const minBillableHours = amount(parts.minBillableHours);
+  const hourlyRate = num(parts.hourlyRate);
+  const roadHours = amount(parts.roadHours);
+  const billRoadHourly = Boolean(parts.billRoadHourly);
+  const hourly =
+    actualHours !== null && minBillableHours !== null && hourlyRate !== null
+      ? calculateHourlyOffer({
+          actualHours,
+          minHours: minBillableHours,
+          hourlyRate,
+          deliveryPrice: amount(parts.deliveryPrice) ?? 0,
+          roadHours: roadHours ?? 0,
+          billRoadHourly,
+        })
+      : null;
   return {
     total,
     days,
@@ -118,6 +143,9 @@ export function offerBreakdown(
     shiftPrice: shiftPrice && shifts ? shiftPrice : null,
     shifts: shiftPrice && shifts ? Math.round(shifts) : null,
     optionsNote: parts.optionsNote?.trim() || null,
+    hourly,
+    roadHours,
+    billRoadHourly,
   };
 }
 
@@ -172,4 +200,60 @@ export function bidSumMatches(
 ): boolean {
   if (!parts.shiftPrice || !parts.shifts) return true;
   return Math.abs(price - bidTotal(parts.deliveryPrice, parts.shiftPrice, parts.shifts)) <= 1;
+}
+
+/** True when any hourly pricing field is supplied on a bid payload. */
+export function hasAnyHourlyField(parts: {
+  actualHours?: number | null;
+  minBillableHours?: number | null;
+  hourlyRate?: number | null;
+}): boolean {
+  return (
+    parts.actualHours !== undefined ||
+    parts.minBillableHours !== undefined ||
+    parts.hourlyRate !== undefined
+  );
+}
+
+/**
+ * Validates hourly pricing fields and recomputes the canonical breakdown via
+ * calculateHourlyOffer(). Returns either an error message (HTTP 400) or the
+ * verified HourlyPricingResult (or null when no hourly fields were passed).
+ */
+export function verifyHourlyBid(
+  price: number,
+  parts: {
+    deliveryPrice?: number | null;
+    actualHours?: number | null;
+    minBillableHours?: number | null;
+    hourlyRate?: number | null;
+    roadHours?: number | null;
+    billRoadHourly?: boolean | null;
+  },
+): { error: string; breakdown?: undefined } | { error?: undefined; breakdown: HourlyPricingResult | null } {
+  if (!hasAnyHourlyField(parts)) return { breakdown: null };
+  if (
+    parts.actualHours === undefined ||
+    parts.actualHours === null ||
+    parts.minBillableHours === undefined ||
+    parts.minBillableHours === null ||
+    parts.hourlyRate === undefined ||
+    parts.hourlyRate === null
+  ) {
+    return { error: 'Для почасового расчёта укажите фактические часы, оплачиваемый минимум и ставку за час' };
+  }
+  const breakdown = calculateHourlyOffer({
+    actualHours: parts.actualHours,
+    minHours: parts.minBillableHours,
+    hourlyRate: parts.hourlyRate,
+    deliveryPrice: parts.deliveryPrice ?? 0,
+    roadHours: parts.roadHours ?? 0,
+    billRoadHourly: Boolean(parts.billRoadHourly),
+  });
+  if (Math.abs(price - breakdown.grandTotal) > 1) {
+    return {
+      error: `Итог по почасовому расчёту не сходится: работа ${formatMoney(breakdown.workTotal)} + подача ${formatMoney(breakdown.deliveryTotal)}${breakdown.roadTotal > 0 ? ` + дорога ${formatMoney(breakdown.roadTotal)}` : ''} = ${formatMoney(breakdown.grandTotal)}`,
+    };
+  }
+  return { breakdown };
 }

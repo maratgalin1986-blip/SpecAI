@@ -36,6 +36,7 @@ function failure(error: unknown): DeliveryResult {
 }
 
 export async function sendTelegramMessage(chatId: string, text: string): Promise<DeliveryResult> {
+  if (process.env.TELEGRAM_DISABLE_OUTBOUND === '1') return { ok: true };
   const token = env('TELEGRAM_BOT_TOKEN');
   if (!token) return { ok: false, error: 'TELEGRAM_BOT_TOKEN is not set' };
   try {

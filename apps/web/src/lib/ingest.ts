@@ -6,6 +6,7 @@ import { bidsUntilFor } from '@/lib/bidWindow';
 import { chatOrderNote, placeInText } from '@/lib/chatOrders';
 import { notifyProvidersAboutOrder } from '@/lib/notifications/notifyUser';
 import { autoModerateOrder } from '@/lib/orderModeration';
+import { prismaErrorCode } from '@/lib/apiInput';
 import { isSafeHttpUrl, maskContacts } from '@/lib/privacy';
 import { SITE } from '@/lib/site';
 import { siteUrl } from '@/lib/siteUrl';
@@ -30,7 +31,8 @@ export interface IncomingMessage {
 
 export type IngestResult =
   | { status: 'created'; orderId: string; published: boolean }
-  | { status: 'duplicate' | 'ignored' | 'too_short'; reason?: string };
+  | { status: 'duplicate'; reason?: string; orderId?: string }
+  | { status: 'ignored' | 'too_short'; reason?: string };
 
 const PUBLISH_CONFIDENCE = 0.7;
 const REPOST_WINDOW_DAYS = 7;
@@ -104,8 +106,9 @@ export async function ingestMessage(message: IncomingMessage): Promise<IngestRes
   const text = message.text.trim();
   if (text.length < 12) return { status: 'too_short' };
 
-  if (await prisma.order.findFirst({ where: { externalId: message.externalId } })) {
-    return { status: 'duplicate', reason: 'same message' };
+  const already = await prisma.order.findFirst({ where: { externalId: message.externalId } });
+  if (already) {
+    return { status: 'duplicate', reason: 'same message', orderId: already.id };
   }
 
   const fingerprint = requestFingerprint(text);
@@ -158,31 +161,44 @@ export async function ingestMessage(message: IncomingMessage): Promise<IngestRes
     : null;
   const published = confidence >= PUBLISH_CONFIDENCE;
 
-  const order = await prisma.order.create({
-    data: {
-      customerId: await importerUserId(),
-      // The public description never carries phones, e-mails or @usernames
-      // (152-ФЗ); the full text stays in rawText for admins and providers.
-      // Orders from open chats say so, and that the author may ask to remove them.
-      description: message.openChat
-        ? `${maskContacts(summary ?? text).slice(0, 1850)}\n\n${chatOrderNote(message.chatTitle)}`
-        : maskContacts(summary ?? text).slice(0, 2000),
-      desiredStartDate: start,
-      desiredEndDate: end,
-      status: published ? 'OPEN' : 'PENDING_REVIEW',
-      categoryId: category?.id,
-      locationId: await locationFor(city, address),
-      source: message.source,
-      externalId: message.externalId,
-      fingerprint,
-      sourceChat: message.chatTitle?.slice(0, 200),
-      sourceUrl: isSafeHttpUrl(message.url) ? message.url : undefined,
-      contactName: message.authorName?.slice(0, 200),
-      contactPhone: phone,
-      rawText: text.slice(0, 4000),
-      bidsUntil: bidsUntilFor(new Date(), start),
-    },
-  });
+  let order: { id: string };
+  try {
+    order = await prisma.order.create({
+      data: {
+        customerId: await importerUserId(),
+        // The public description never carries phones, e-mails or @usernames
+        // (152-ФЗ); the full text stays in rawText for admins and providers.
+        // Orders from open chats say so, and that the author may ask to remove them.
+        description: message.openChat
+          ? `${maskContacts(summary ?? text).slice(0, 1850)}\n\n${chatOrderNote(message.chatTitle)}`
+          : maskContacts(summary ?? text).slice(0, 2000),
+        desiredStartDate: start,
+        desiredEndDate: end,
+        status: published ? 'OPEN' : 'PENDING_REVIEW',
+        categoryId: category?.id,
+        locationId: await locationFor(city, address),
+        source: message.source,
+        externalId: message.externalId,
+        fingerprint,
+        sourceChat: message.chatTitle?.slice(0, 200),
+        sourceUrl: isSafeHttpUrl(message.url) ? message.url : undefined,
+        contactName: message.authorName?.slice(0, 200),
+        contactPhone: phone,
+        rawText: text.slice(0, 4000),
+        bidsUntil: bidsUntilFor(new Date(), start),
+      },
+    });
+  } catch (error) {
+    if (prismaErrorCode(error) === 'P2002') {
+      const existing = await prisma.order.findFirst({
+        where: { externalId: message.externalId },
+      });
+      if (existing) {
+        return { status: 'duplicate', reason: 'same message', orderId: existing.id };
+      }
+    }
+    throw error;
+  }
 
   // Providers with this kind of machinery nearby hear about it at once.
   if (published) await notifyProvidersAboutOrder(order.id);
@@ -202,7 +218,14 @@ export async function ingestMessage(message: IncomingMessage): Promise<IngestRes
   const waitsForOwner =
     !live && moderation?.status === 'skipped' && moderation.reason !== 'not-pending';
 
-  const sourceLabel = message.source === 'WHATSAPP' ? 'WhatsApp' : 'Telegram';
+  const sourceLabel =
+    message.source === 'WHATSAPP'
+      ? 'WhatsApp'
+      : message.source === 'MAX'
+        ? 'MAX'
+        : message.source === 'WECHAT'
+          ? 'WeChat'
+          : 'Telegram';
   if (live || waitsForOwner)
     await notifyTelegram(
       [

@@ -20,6 +20,7 @@ import {
   houseFloorError,
   orderDays,
   shiftsOverDaysError,
+  verifyHourlyBid,
 } from '@/lib/offerBreakdown';
 import { bidShiftFloor } from '@/lib/equipmentCatalog';
 import { isLateBid } from '@/lib/bidWindow';
@@ -46,6 +47,11 @@ function breakdownData(data: BidBreakdownInput) {
     shiftPrice: data.shiftPrice ?? null,
     shifts: data.shifts ?? null,
     optionsNote: data.optionsNote?.trim() || null,
+    actualHours: data.actualHours ?? null,
+    minBillableHours: data.minBillableHours ?? null,
+    hourlyRate: data.hourlyRate ?? null,
+    roadHours: data.roadHours ?? null,
+    billRoadHourly: data.billRoadHourly ?? null,
   };
 }
 
@@ -80,6 +86,12 @@ export async function POST(request: NextRequest, props: { params: Promise<{ id: 
       { status: 400 },
     );
   }
+  // Hourly breakdown validation & canonical server-side total check.
+  const hourlyCheck = verifyHourlyBid(parsed.data.price, parsed.data);
+  if (hourlyCheck.error) {
+    return NextResponse.json({ error: hourlyCheck.error }, { status: 400 });
+  }
+  const hourlyBreakdown = hourlyCheck.breakdown;
 
   const order = await prisma.order.findUnique({
     where: { id: params.id },
@@ -216,7 +228,7 @@ export async function POST(request: NextRequest, props: { params: Promise<{ id: 
       console.error('[notify] bid updated failed', error);
     }
     return NextResponse.json(
-      { bid, late, message: `Предложение обновлено${lateNote}` },
+      { bid, ...(hourlyBreakdown ? { hourlyBreakdown } : {}), late, message: `Предложение обновлено${lateNote}` },
       { status: 200 },
     );
   }
@@ -286,7 +298,7 @@ export async function POST(request: NextRequest, props: { params: Promise<{ id: 
   }
 
   return NextResponse.json(
-    { bid, late, message: `Предложение отправлено${lateNote}` },
+    { bid, ...(hourlyBreakdown ? { hourlyBreakdown } : {}), late, message: `Предложение отправлено${lateNote}` },
     { status: 201 },
   );
 }

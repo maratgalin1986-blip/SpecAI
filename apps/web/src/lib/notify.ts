@@ -7,6 +7,7 @@ export async function notifyTelegram(message: string): Promise<boolean> {
     process.env.VERCEL_ENV === 'preview' ? `🧪 ТЕСТ С ПРЕВЬЮ, не клиент\n${message}` : message;
   const token = process.env.TELEGRAM_BOT_TOKEN;
   const chatId = process.env.TELEGRAM_CHAT_ID;
+  if (process.env.TELEGRAM_DISABLE_OUTBOUND === '1') return true;
   if (!token || !chatId) return false;
   try {
     const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {

@@ -430,10 +430,10 @@ model Order {
   // For those, `customer` is a technical importer user and the real contact
   // is kept in contactName/contactPhone (shown only to providers and admins).
   source       OrderSource @default(SITE)
-  // "telegram:<chat>:<message>". Not @unique on purpose: adding a unique
-  // constraint makes the build-time `db push` stop for confirmation. Dedupe
-  // is done in code (lib/ingest.ts).
-  externalId   String?
+  // "telegram:<chat>:<message>". Unique so two concurrent webhook deliveries
+  // of the same message cannot create two orders. PostgreSQL allows many
+  // NULLs (site orders have no externalId).
+  externalId   String? @unique
   fingerprint  String? // normalized text — spots reposts across chats
   sourceChat   String?
   sourceUrl    String?
@@ -467,7 +467,6 @@ model Order {
   @@index([categoryId])
   @@index([status])
   @@index([fingerprint])
-  @@index([externalId])
   @@index([moderatedAt])
   @@index([othersNotifiedAt, othersNotifyAt])
 }
@@ -475,7 +474,9 @@ model Order {
 enum OrderSource {
   SITE
   TELEGRAM
+  MAX
   WHATSAPP
+  WECHAT
   OTHER
 }
 
@@ -506,6 +507,13 @@ model Bid {
   shiftPrice    Decimal? @db.Decimal(10, 2)
   shifts        Int?
   optionsNote   String?
+
+  // Hourly breakdown (lib/hourlyPricing.ts): payable = max(actualHours, minBillableHours).
+  actualHours      Decimal? @db.Decimal(6, 2)
+  minBillableHours Decimal? @db.Decimal(6, 2)
+  hourlyRate       Decimal? @db.Decimal(10, 2)
+  roadHours        Decimal? @db.Decimal(6, 2)
+  billRoadHourly   Boolean?
 
   @@index([orderId])
   @@index([equipmentId])
@@ -698,11 +706,23 @@ model NotificationSettings {
   // sha256 of the one-time token from the deep link, never the token itself.
   telegramLinkHash      String?
   telegramLinkExpiresAt DateTime?
+  // MAX private chat, set by "/start m_<token>" or bot_started payload (lib/notifications/maxLink.ts).
+  maxChatId             String?
+  maxLinkHash           String?
+  maxLinkExpiresAt      DateTime?
+  // WeChat Official Account openId (disabled-by-default adapter, lib/wechat.ts).
+  wechatOpenId          String?
+  wechatLinkHash        String?
+  wechatLinkExpiresAt   DateTime?
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
   @@index([telegramLinkHash])
   @@index([telegramChatId])
+  @@index([maxLinkHash])
+  @@index([maxChatId])
+  @@index([wechatLinkHash])
+  @@index([wechatOpenId])
 }
 
 // Expo push token of a signed-in device (several per user).

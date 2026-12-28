@@ -67,13 +67,19 @@ test('opening titles are gone within 3 s and the main button takes a tap', async
   );
   expect(played).toBeLessThan(3000 + 500);
   await expect(page.locator('#intro:not([hidden])')).toHaveCount(0);
-  const cta = page.locator('main a[href="#callback"]').first();
+  const cta = page
+    .getByRole('main')
+    .getByRole('link', { name: 'Заказать технику', exact: true })
+    .first();
   await expect(cta).toBeVisible();
   // A tap right away — even while the phone number still flies into the
   // header (the browser gives such taps to <html>) — reaches the button.
   const box = (await cta.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await expect.poll(() => new URL(page.url()).hash, { timeout: 1500 }).toBe('#callback');
+  await expect(page).toHaveURL(/\/request$/, { timeout: 5000 });
+  await expect(
+    page.getByRole('heading', { name: 'Заказать спецтехнику', exact: true }),
+  ).toBeVisible();
 });
 
 // The install button and the cookie strip against what brings the заявка.
@@ -235,40 +241,27 @@ test('Сторож speaks while the cookie strip is still open', async ({ page }
   expect(overlaps(cardBox, stripBox), 'Сторож over the cookie strip').toBe(false);
 });
 
-test('bottom bar «Заказать» opens the short form in place', async ({ page }) => {
+test('phone: the bottom order link leads to a working guest order form', async ({ page }) => {
   test.skip(!isPhone(page), 'the bottom bar is for phones');
   const sent = await guard(page);
   await page.goto('/contacts', { waitUntil: 'load' });
   const bar = page.getByRole('navigation', { name: 'Быстрая связь' });
-  const opener = bar.getByRole('button', { name: 'Заказать' });
-  await opener.click();
-  const sheet = page.locator('dialog[data-order-sheet]');
-  await expect(sheet).toBeVisible();
-  expect(new URL(page.url()).pathname).toBe('/contacts');
-  // The caret is in the phone field; Tab never leaves the sheet.
-  await expect(sheet.getByLabel('Телефон')).toBeFocused();
-  for (let i = 0; i < 12; i += 1) {
-    await page.keyboard.press('Tab');
-    const inside = await page.evaluate(() => {
-      const active = document.activeElement;
-      // The browser's own chrome takes the focus for one step of the ring.
-      return !active || active === document.body || Boolean(active.closest('dialog'));
-    });
-    expect(inside, `focus stays in the sheet (Tab ${i + 1})`).toBe(true);
-  }
-  await page.keyboard.press('Escape');
-  await expect(sheet).toHaveCount(0);
-  await expect(opener).toBeFocused();
-
-  // And it sends: a phone and the consent.
-  await opener.click();
-  await sheet.getByLabel('Телефон').fill('9270000003');
-  await sheet.locator('input[name="consent"]').check();
-  await sheet.getByRole('button', { name: 'Жду звонка' }).click();
-  await expect(sheet).toContainText(/Заявка у диспетчера/);
-  const lead = sent.find((item) => item.url.includes('/api/leads'))!;
-  expect(lead.body.phone).toBe('+7 (927) 000-00-03');
-  expect(String(lead.body.source)).toMatch(/^bottom-bar/);
+  await bar.getByRole('link', { name: 'Заказать технику', exact: true }).click();
+  await expect(page).toHaveURL(/\/request$/);
+  await expect(
+    page.getByRole('heading', { name: 'Заказать спецтехнику', exact: true }),
+  ).toBeVisible();
+  await page.getByRole('link', { name: 'Оставить заявку без аккаунта', exact: true }).click();
+  await expect(page).toHaveURL(/\/orders\?mode=customer#new$/);
+  const form = page.locator('[data-guest-order-form]');
+  await expect(form).toBeVisible();
+  await form.getByLabel('Телефон').fill('9270000003');
+  await form.locator('input[name="consent"]').check();
+  await form.getByRole('button', { name: 'Опубликовать заявку' }).click();
+  await expect(page.locator('[data-guest-order-done]')).toBeVisible();
+  const orders = sent.filter((item) => new URL(item.url).pathname === '/api/orders/guest');
+  expect(orders).toHaveLength(1);
+  expect(orders[0]?.body).toMatchObject({ phone: '+7 (927) 000-00-03', consent: true });
 });
 
 test('home: the short form under the hero and inline errors', async ({ page }) => {
@@ -333,11 +326,9 @@ test('phone: the install button, the cookie strip and the bottom bar do not lie 
       for (const [name, selector] of [
         ['install button', '[data-testid="install-fab"] button'],
         ['cookie strip', '[data-testid="cookie-strip"]'],
-        // The folded install icon stands in the bar's own row (the bar makes
-        // room for it), so it is the bar's three buttons that must stay clear.
-        ['bar: call', 'nav[aria-label="Быстрая связь"] > :nth-child(1)'],
-        ['bar: WhatsApp', 'nav[aria-label="Быстрая связь"] > :nth-child(2)'],
-        ['bar: order', 'nav[aria-label="Быстрая связь"] > :nth-child(3)'],
+        // The two contact actions leave room for the folded install icon.
+        ['bar: call', '[data-bottom-bar] > a[href^="tel:"]'],
+        ['bar: order', '[data-bottom-bar] > a[href="/request"]'],
       ] as const) {
         const el = page.locator(selector).first();
         if (!(await el.isVisible().catch(() => false))) continue;
@@ -351,10 +342,12 @@ test('phone: the install button, the cookie strip and the bottom bar do not lie 
         const box = await el.boundingBox();
         if (seen && box) boxes.push({ name, box });
       }
-      expect(
-        boxes.some((item) => item.name === 'bar: order'),
-        `bottom bar on ${path}`,
-      ).toBe(true);
+      for (const action of ['bar: call', 'bar: order']) {
+        expect(
+          boxes.some((item) => item.name === action),
+          `${action} on ${path}`,
+        ).toBe(true);
+      }
       for (let a = 0; a < boxes.length; a += 1) {
         for (let b = a + 1; b < boxes.length; b += 1) {
           expect(

@@ -107,7 +107,9 @@ export function locateQueryEngine(
     } catch {
       continue;
     }
-    const engines = files.filter((name) => /^libquery_engine-.+\.so\.node$/.test(name));
+    const engines = files.filter((name) =>
+      /^(?:libquery_engine-.+\.(?:so|dylib)|query_engine-windows\.dll)\.node$/.test(name),
+    );
     if (engines.length === 1) {
       env.PRISMA_QUERY_ENGINE_LIBRARY = join(full, engines[0]!);
       return env.PRISMA_QUERY_ENGINE_LIBRARY;

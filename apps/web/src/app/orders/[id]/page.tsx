@@ -12,7 +12,8 @@ import { AcceptBidButton } from '@/components/AcceptBidButton';
 import { formatMoney } from '@/lib/money';
 import { isAdminRequest } from '@/lib/admin';
 import { SiteConditions } from '@/components/SiteConditions';
-import { houseFirstBids, isHouseManager, isProvider } from '@/lib/fleet';
+import { houseFirstBids, isHouseEquipment, isHouseManager, isProvider } from '@/lib/fleet';
+import { orderHousePriority } from '@/lib/orderHousePriority';
 import { isSafeHttpUrl, maskContactsAndLinks, orderTextForViewer } from '@/lib/privacy';
 import { companyBase, roughLocation, roughPlaceLine } from '@/lib/orderLocationPrivacy';
 import { bookedProviderSees, contactsOpenFor } from '@/lib/bidPrivacy';
@@ -151,11 +152,14 @@ export default async function OrderDetailPage(props: { params: Promise<{ id: str
     }
     redirect('/orders#board');
   }
+  const house = order.bids.find((bid) => isHouseEquipment(bid.equipment))?.equipment.company;
+  const housePriority = orderHousePriority(order.location, house ?? null);
   const visibleBids = houseFirstBids(
     seesAllBids
       ? order.bids
       : order.bids.filter((bid) => bid.equipment.companyId === session?.user.companyId),
     (bid) => bid.equipment.companyId,
+    housePriority,
   );
 
   // A provider sees what other providers wrote about this customer (no name).
@@ -231,7 +235,7 @@ export default async function OrderDetailPage(props: { params: Promise<{ id: str
             {order.desiredStartDate.toLocaleDateString('ru-RU')} –{' '}
             {order.desiredEndDate.toLocaleDateString('ru-RU')} ·{' '}
             {isImported
-              ? `из ${order.source === 'WHATSAPP' ? 'WhatsApp' : 'Telegram'}${order.sourceChat ? ` (${order.sourceChat})` : ''}`
+              ? `из ${order.source === 'WHATSAPP' ? 'WhatsApp' : order.source === 'MAX' ? 'MAX' : order.source === 'WECHAT' ? 'WeChat' : 'Telegram'}${order.sourceChat ? ` (${order.sourceChat})` : ''}`
               : `от ${seesAllBids ? order.customer.name : customerShortName(order.customer.name)}`}
           </p>
         </div>
@@ -268,12 +272,14 @@ export default async function OrderDetailPage(props: { params: Promise<{ id: str
                 </>
               )}
             </li>
-            {houseFirstBids(order.bids, (bid) => bid.equipment.companyId).map((bid) => (
-              <li key={bid.id}>
-                {bid.status === 'ACCEPTED' ? 'Выбран исполнитель' : 'Предложение'}: «
-                {bid.equipment.company.name}» · <PhoneLink phone={bid.equipment.company.phone} />
-              </li>
-            ))}
+            {houseFirstBids(order.bids, (bid) => bid.equipment.companyId, housePriority).map(
+              (bid) => (
+                <li key={bid.id}>
+                  {bid.status === 'ACCEPTED' ? 'Выбран исполнитель' : 'Предложение'}: «
+                  {bid.equipment.company.name}» · <PhoneLink phone={bid.equipment.company.phone} />
+                </li>
+              ),
+            )}
           </ul>
         </Card>
       )}
@@ -542,6 +548,11 @@ export default async function OrderDetailPage(props: { params: Promise<{ id: str
                       : null
                   }
                   cheapest={cheapest !== null && Number(bid.price) === cheapest}
+                  featured={
+                    housePriority &&
+                    isHouseEquipment(bid.equipment) &&
+                    (bid.status === 'PENDING' || bid.status === 'ACCEPTED')
+                  }
                   late={isLateBid(order.bidsUntil, bid.createdAt)}
                 />
                 {isOwner && order.status === 'OPEN' && bid.status === 'PENDING' && (
@@ -591,6 +602,7 @@ function OfferBody({
   end,
   trust,
   cheapest,
+  featured,
   late = false,
 }: {
   bid: {
@@ -615,6 +627,7 @@ function OfferBody({
   end: Date;
   trust: ReturnType<typeof reliability> | null;
   cheapest: boolean;
+  featured: boolean;
   /** Sent after the order's bid deadline (Order.bidsUntil). */
   late?: boolean;
 }) {
@@ -636,6 +649,11 @@ function OfferBody({
         >
           {bid.equipment.company.name}
         </a>
+        {featured && (
+          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
+            Парк {SITE.name} · приоритет в своей зоне
+          </span>
+        )}
         {cheapest && (
           <span className="rounded-full bg-signal-500 px-2 py-0.5 text-xs font-bold text-graphite-950">
             Лучшая цена
@@ -660,7 +678,39 @@ function OfferBody({
           за {pluralizeRu(parts.days, ['день', 'дня', 'дней'])}
         </span>
       </p>
-      {parts.shiftPrice !== null && parts.shifts !== null && (
+      {parts.hourly !== null && (
+        <dl
+          className="grid grid-cols-3 gap-x-3 rounded-xl bg-graphite-50 px-3 py-2 text-xs text-graphite-700"
+          data-hourly-breakdown
+        >
+          <div>
+            <dt>
+              Работа ({parts.hourly.payableHours} ч: факт {parts.hourly.actualHours} ч, мин.{' '}
+              {parts.hourly.minHours} ч)
+            </dt>
+            <dd className="font-semibold text-graphite-900">
+              {formatMoney(parts.hourly.workTotal, bid.currency)}
+            </dd>
+          </div>
+          <div>
+            <dt>Подача{parts.roadHours ? ` · дорога ${parts.roadHours} ч` : ''}</dt>
+            <dd className="font-semibold text-graphite-900">
+              {parts.hourly.deliveryTotal > 0
+                ? formatMoney(parts.hourly.deliveryTotal, bid.currency)
+                : parts.hourly.roadTotal > 0
+                  ? formatMoney(parts.hourly.roadTotal, bid.currency)
+                  : 'бесплатно'}
+            </dd>
+          </div>
+          <div>
+            <dt>Итого</dt>
+            <dd className="font-semibold text-graphite-900">
+              {formatMoney(parts.hourly.grandTotal, bid.currency)}
+            </dd>
+          </div>
+        </dl>
+      )}
+      {parts.hourly === null && parts.shiftPrice !== null && parts.shifts !== null && (
         <dl className="grid grid-cols-3 gap-x-3 rounded-xl bg-graphite-50 px-3 py-2 text-xs text-graphite-700">
           <div>
             <dt>Подача</dt>
